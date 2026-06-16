@@ -1,0 +1,10 @@
+{
+  "name": "linde", "botanical": "Tilia cordata", "common": "Winterlinde / Small-leaved lime",
+  "habit": "dichte eifoermige bis herzfoermige Krone, aufsteigende Aeste, dicht verzweigt",
+  "height_m": 25, "spread_m": 15,
+  "seed": 13, "trunk_sides": 10, "base_radius": 0.08, "step_len": 0.16,
+  "trunk_steps": 24, "bare_steps": 8, "taper": 0.955, "min_radius": 0.005, "twig_radius": 0.011,
+  "branch_chance": 0.9, "max_order": 4, "terminal_fork": 1,
+  "branch_angle": 42, "branch_angle_var": 15, "order_len": 0.64, "order_radius": 0.5,
+  "wander": 9, "leader_bias": 0.18, "branch_up_bias": 0.18, "conical": 0.08
+}

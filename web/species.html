@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wasm-tree — Arten-Galerie</title>
+<style>
+  html,body{margin:0;background:#0d0f13;color:#d7dbe2;font-family:system-ui,sans-serif;}
+  header{padding:14px 18px;border-bottom:1px solid #1e222b;}
+  h1{font-size:16px;margin:0 0 4px;} p.sub{margin:0;font-size:13px;opacity:.6;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;padding:16px;}
+  .card{background:#15181f;border:1px solid #232833;border-radius:10px;overflow:hidden;}
+  .card h2{font-size:14px;margin:0;padding:8px 10px 2px;}
+  .card .bot{font-size:12px;opacity:.55;padding:0 10px 8px;font-style:italic;}
+  .imgs{display:flex;}
+  .imgs img{width:50%;height:auto;display:block;background:#0a0c10;cursor:zoom-in;
+            transition:opacity .12s;}
+  .imgs img:hover{opacity:.82;}
+  /* Lightbox */
+  #lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;
+      z-index:50;cursor:zoom-out;}
+  #lb.open{display:flex;}
+  #lb img{max-width:96vw;max-height:94vh;border-radius:6px;box-shadow:0 10px 60px #000a;}
+  #lb .cap{position:fixed;top:12px;left:0;right:0;text-align:center;font-size:13px;opacity:.8;}
+</style></head>
+<body>
+<header>
+  <h1>wasm-tree — Arten-Galerie (normalisiert, wasserdicht)</h1>
+  <p class="sub">Aus <code>species/*.json</code> generiert: Stamm, Äste, Zweige mit
+  artspezifischem Wuchs. Klick auf ein Thumbnail → 1080p-Render.</p>
+</header>
+<div class="grid" id="g">lädt…</div>
+
+<div id="lb"><div class="cap" id="cap"></div><img id="lbimg" alt=""></div>
+
+<script>
+const T = Date.now();                        // Cache-Buster
+const lb = document.getElementById('lb'), lbimg = document.getElementById('lbimg'),
+      cap = document.getElementById('cap');
+function open_hd(src, caption){ lbimg.src = src; cap.textContent = caption; lb.classList.add('open'); }
+lb.addEventListener('click', () => lb.classList.remove('open'));
+document.addEventListener('keydown', e => { if(e.key==='Escape') lb.classList.remove('open'); });
+
+fetch('/assets/shots/species_index.json?t='+T)
+  .then(r => r.json())
+  .then(list => {
+    const g = document.getElementById('g'); g.innerHTML='';
+    for(const s of list){
+      const d = document.createElement('div'); d.className='card';
+      d.innerHTML = `<h2>${s.common||s.key}</h2><div class="bot">${s.botanical||''}</div>`+
+        `<div class="imgs">`+
+        `<img loading="lazy" src="/assets/shots/sp_${s.key}_a.png?t=${T}">`+
+        `<img loading="lazy" src="/assets/shots/sp_${s.key}_b.png?t=${T}"></div>`;
+      const imgs = d.querySelectorAll('img');
+      imgs[0].onclick = () => open_hd(`/assets/shots/sp_${s.key}_a_hd.png?t=${T}`, `${s.common} — ${s.botanical}`);
+      imgs[1].onclick = () => open_hd(`/assets/shots/sp_${s.key}_b_hd.png?t=${T}`, `${s.common} — ${s.botanical}`);
+      g.appendChild(d);
+    }
+    if(!list.length) g.textContent='keine Arten im Manifest';
+  })
+  .catch(e => { document.getElementById('g').textContent='Manifest nicht gefunden — erst ./shot.sh species laufen lassen.'; });
+</script>
+</body></html>

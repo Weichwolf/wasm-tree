@@ -4,5 +4,5 @@
 # Natives Screenshot-/Tooling-Binary
 /tree_shots
 
-# Generierte Renders (per ./shot.sh reproduzierbar)
-/assets/shots/*.png
+# Generierte Renders + Manifest (per ./shot.sh reproduzierbar)
+/assets/shots/

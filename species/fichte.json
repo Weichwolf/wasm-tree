@@ -1,0 +1,28 @@
+{
+  "name": "fichte",
+  "botanical": "Picea abies",
+  "common": "Gemeine Fichte / Norway spruce",
+  "habit": "schmal kegelfoermig, durchgehender gerader Leittrieb, quirlfoermige waagerechte bis leicht haengende Aeste, oben kuerzer",
+  "height_m": 35, "spread_m": 6,
+
+  "seed": 3,
+  "trunk_sides": 10,
+  "base_radius": 0.05,
+  "step_len": 0.16,
+  "trunk_steps": 34,
+  "bare_steps": 4,
+  "taper": 0.965,
+  "min_radius": 0.005,
+  "twig_radius": 0.012,
+  "branch_chance": 0.95,
+  "max_order": 3,
+  "terminal_fork": 0,
+  "branch_angle": 95,
+  "branch_angle_var": 8,
+  "order_len": 0.5,
+  "order_radius": 0.42,
+  "wander": 5,
+  "leader_bias": 0.45,
+  "branch_up_bias": -0.04,
+  "conical": 0.85
+}

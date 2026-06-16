@@ -133,6 +133,32 @@ void mb_finish(MeshBuilder* mb, TreeMesh* out) {
     memset(mb, 0, sizeof(*mb));
 }
 
+void tree_normalize(TreeMesh* m) {
+    if (m->bark_vcount == 0) return;
+    V3 mn = v3( 1e30f, 1e30f, 1e30f), mx = v3(-1e30f,-1e30f,-1e30f);
+    for (int i=0;i<m->bark_vcount;++i){
+        float* v=&m->bark_v[i*TREE_BARK_FLOATS];
+        V3 p=v3(v[0],v[1],v[2]); mn=v3min(mn,p); mx=v3max(mx,p);
+    }
+    for (int i=0;i<m->leaf_vcount;++i){
+        float* v=&m->leaf_v[i*TREE_LEAF_FLOATS];
+        V3 p=v3(v[0],v[1],v[2]); mn=v3min(mn,p); mx=v3max(mx,p);
+    }
+    float h = mx.y - mn.y; if (h < 1e-6f) h = 1.0f;
+    float s = 1.0f / h;
+    float cx = (mn.x+mx.x)*0.5f, cz = (mn.z+mx.z)*0.5f, y0 = mn.y;
+    for (int i=0;i<m->bark_vcount;++i){
+        float* v=&m->bark_v[i*TREE_BARK_FLOATS];
+        v[0]=(v[0]-cx)*s; v[1]=(v[1]-y0)*s; v[2]=(v[2]-cz)*s;
+    }
+    for (int i=0;i<m->leaf_vcount;++i){
+        float* v=&m->leaf_v[i*TREE_LEAF_FLOATS];
+        v[0]=(v[0]-cx)*s; v[1]=(v[1]-y0)*s; v[2]=(v[2]-cz)*s;
+    }
+    m->bb_min=(TreeV3){(mn.x-cx)*s,0.0f,(mn.z-cz)*s};
+    m->bb_max=(TreeV3){(mx.x-cx)*s,(mx.y-y0)*s,(mx.z-cz)*s};
+}
+
 void tree_mesh_free(TreeMesh* m) {
     free(m->bark_v); free(m->bark_i); free(m->leaf_v); free(m->leaf_i);
     memset(m, 0, sizeof(*m));

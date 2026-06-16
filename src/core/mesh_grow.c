@@ -1,6 +1,7 @@
 // Siehe mesh_grow.h. Wachstum = Extrusion auf einem einzigen geschlossenen Mesh.
 #include "mesh_grow.h"
 #include "treepriv.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -54,8 +55,10 @@ void mg_default(MGParams* p){
     p->seed=1; p->trunk_sides=10; p->base_radius=0.07f; p->step_len=0.16f;
     p->trunk_steps=26; p->bare_steps=9; p->taper=0.955f; p->min_radius=0.005f;
     p->twig_radius=0.013f;
-    p->branch_chance=0.85f; p->max_order=3; p->branch_angle=52.0f;
-    p->order_len=0.62f; p->order_radius=0.52f; p->wander=7.0f; p->up_bias=0.16f;
+    p->branch_chance=0.85f; p->max_order=3; p->terminal_fork=1;
+    p->branch_angle=55.0f; p->branch_angle_var=12.0f;
+    p->order_len=0.62f; p->order_radius=0.52f; p->wander=7.0f;
+    p->leader_bias=0.18f; p->branch_up_bias=0.12f; p->conical=0.0f;
 }
 
 // Rotation-Minimizing-Frame per Doppelreflexion (Wang et al. 2008): transportiert
@@ -177,14 +180,17 @@ void mg_build(const MGParams* p, TreeMesh* out){
         int newring[MAXK];
         int lastFirst = -1;
         for (int s=0; s<t.steps; ++s){
+            if (m.nv > 200000) break;            // harte Sicherheitsgrenze (Tris)
             V3 olddir = t.dir;
-            // Richtung: Schlaengeln + Aufwaertsbias
+            // Richtung: Schlaengeln + Tropismus. Stamm haelt Leittrieb gerade nach
+            // oben (leader_bias); Aeste folgen branch_up_bias (negativ = haengend).
             V3 Nf,Bf; frame_from(t.dir, t.up, &Nf,&Bf);
             float wr=p->wander*0.01745f;
+            float ub = (t.order==0) ? p->leader_bias : p->branch_up_bias;
             V3 want=t.dir;
             want=v3add(want, v3scale(Nf, rng_pm(&rng)*wr));
             want=v3add(want, v3scale(Bf, rng_pm(&rng)*wr));
-            want=v3add(want, v3scale(v3(0,1,0), p->up_bias));
+            want=v3add(want, v3scale(v3(0,1,0), ub));
             t.dir=v3norm(want);
 
             float nr = t.radius * p->taper;
@@ -193,20 +199,24 @@ void mg_build(const MGParams* p, TreeMesh* out){
             memcpy(t.ring, newring, sizeof(int)*t.K);
 
             if (t.bare>0){ t.bare--; }
-            else if (t.order < p->max_order && rng_f(&rng) < p->branch_chance){
+            else if (t.order < p->max_order && m.nv < 220000 && rng_f(&rng) < p->branch_chance){
                 t.roll += GOLDEN + rng_pm(&rng)*0.4f;
                 int k0 = ((int)(t.roll/6.2831853f*t.K)) % t.K; if(k0<0)k0+=t.K;
                 int fi = first + k0;
                 V3 fn = gm_facenormal(&m, fi);
-                // Ast tritt (fast) SENKRECHT aus der Stammwand aus -> symmetrischer
-                // Ansatz ohne Schwimmhaeute. Leichte Aufwaertsneigung; die eigentliche
-                // Kruemmung nach oben entsteht ueber up_bias im Wachstum.
-                V3 bdir=v3norm(v3add(fn, v3(0,0.25f,0)));
+                // Astrichtung: branch_angle GEGEN die Stammachse. <90 aufrecht,
+                // 90 waagerecht, >90 haengend. fn = radial aus der Wand.
+                float a = (p->branch_angle + rng_pm(&rng)*p->branch_angle_var) * 0.01745f;
+                V3 bdir = v3norm(v3add(v3scale(t.dir, cosf(a)), v3scale(fn, sinf(a))));
                 float br = t.radius * p->order_radius;
                 if (br > p->min_radius){
                     Tip b = branch_from_face(&m, fi, bdir, br, p->step_len);
                     b.order=t.order+1;
-                    b.steps=(int)(t.steps * p->order_len); if(b.steps<3)b.steps=3;
+                    // Kegelkrone: obere Aeste (am Stamm) kuerzer.
+                    float clen = p->order_len;
+                    if (t.order==0 && p->conical>0.0f)
+                        clen *= (1.0f - p->conical * ((float)s/(float)t.steps));
+                    b.steps=(int)(t.steps * clen); if(b.steps<3)b.steps=3;
                     b.bare=1;
                     q_push(&q, b);
                 }
@@ -215,7 +225,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
         }
         // Endgabel: Stamm/Ast teilt sich am Ende in 2 Triebe (statt flacher Kappe),
         // solange noch dick genug. Sonst spitz zulaufende Kappe.
-        if (lastFirst >= 0 && t.radius > p->twig_radius && t.order <= p->max_order){
+        if (p->terminal_fork && lastFirst >= 0 && t.radius > p->twig_radius && t.order <= p->max_order && m.nv < 220000){
             int km[2] = { 0, t.K/2 };
             for (int j=0;j<2;++j){
                 int fi = lastFirst + km[j];

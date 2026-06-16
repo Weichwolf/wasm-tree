@@ -14,10 +14,18 @@
 #include "core/vmath.h"
 #include "core/grow_sim.h"
 #include "core/mesh_grow.h"
+#include "core/json.h"
 #include "png.h"
+#include <dirent.h>
 
 #define IMG_W 640
 #define IMG_H 800
+#define THUMB_W 400
+#define THUMB_H 533
+#define HD_W 1080
+#define HD_H 1440
+#define FBO_W HD_W
+#define FBO_H HD_H
 
 static EGLDisplay g_dpy; static EGLContext g_ctx;
 
@@ -93,6 +101,28 @@ static int validate_mesh(const TreeMesh* m, const char* tag) {
 
 // Framing aus Bounding Box + Zeichnen + Speichern. Geteilt von Generator- und
 // Wachstums-Pfad.
+// Zeichnet ein bereits hochgeladenes Mesh in Aufloesung W x H und speichert PNG.
+static void draw_view(TreeRenderer* r, const TreeGPU* gpu, const TreeParams* p,
+                      V3 ctr, float ext, float az_deg, const char* outpath, int W, int H) {
+    float dist = ext / 0.45f;
+    float az = az_deg*0.01745f, el = 0.18f;
+    V3 eye = v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
+    float proj[16], view[16], mvp[16], model[16];
+    m4_identity(model);
+    m4_perspective(proj, 0.7f, (float)W/(float)H, 0.05f, dist*4.0f);
+    m4_lookat(view, eye, ctr, v3(0,1,0));
+    m4_mul(mvp, proj, view);
+    glViewport(0,0,W,H);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float sky_top[3]={0.45f,0.62f,0.85f}, sky_bot[3]={0.82f,0.86f,0.84f};
+    tr_sky(r, sky_top, sky_bot);
+    float cam[3]={eye.x,eye.y,eye.z};
+    V3 ld = v3norm(v3(0.5f,0.8f,0.4f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw(r,gpu,p,mvp,model,cam,light);
+    glFinish();
+    save_png(outpath, W, H);
+}
+
 static void render_mesh(TreeRenderer* r, const TreeMesh* m, const TreeParams* p,
                         float az_deg, const char* outpath) {
     validate_mesh(m, outpath);
@@ -100,24 +130,7 @@ static void render_mesh(TreeRenderer* r, const TreeMesh* m, const TreeParams* p,
     V3 mn = {m->bb_min.x,m->bb_min.y,m->bb_min.z}, mx = {m->bb_max.x,m->bb_max.y,m->bb_max.z};
     V3 ctr = v3scale(v3add(mn,mx),0.5f);
     float ext = v3len(v3sub(mx,mn))*0.5f;
-    float dist = ext / 0.45f;
-    float az = az_deg*0.01745f, el = 0.18f;
-    V3 eye = v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
-    float proj[16], view[16], mvp[16], model[16];
-    m4_identity(model);
-    m4_perspective(proj, 0.7f, (float)IMG_W/IMG_H, 0.05f, dist*4.0f);
-    m4_lookat(view, eye, ctr, v3(0,1,0));
-    m4_mul(mvp, proj, view);
-
-    glViewport(0,0,IMG_W,IMG_H);
-    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float sky_top[3]={0.45f,0.62f,0.85f}, sky_bot[3]={0.82f,0.86f,0.84f};
-    tr_sky(r, sky_top, sky_bot);
-    float cam[3]={eye.x,eye.y,eye.z};
-    V3 ld = v3norm(v3(0.5f,0.8f,0.4f)); float light[3]={ld.x,ld.y,ld.z};
-    tr_draw(r,&gpu,p,mvp,model,cam,light);
-    glFinish();
-    save_png(outpath, IMG_W, IMG_H);
+    draw_view(r, &gpu, p, ctr, ext, az_deg, outpath, IMG_W, IMG_H);
     printf("  bark %d tris, leaves %d tris\n", m->bark_icount/3, m->leaf_icount/3);
     tr_free_gpu(&gpu);
 }
@@ -166,7 +179,7 @@ static void render_four(TreeRenderer* r, unsigned seed) {
     // B: hoeher, schlanker Stamm
     V[1].trunk_steps=34; V[1].bare_steps=14; V[1].base_radius=0.06f; V[1].branch_angle=42.0f;
     // C: breiter ausladende Krone
-    V[2].branch_angle=66.0f; V[2].order_len=0.70f; V[2].up_bias=0.06f;
+    V[2].branch_angle=72.0f; V[2].order_len=0.70f; V[2].branch_up_bias=0.06f;
     // D: dichter verzweigt
     V[3].branch_chance=1.0f; V[3].max_order=4; V[3].order_len=0.66f;
 
@@ -255,11 +268,97 @@ static void render_wireframe_study(unsigned seed){
     tree_mesh_free(&m);
 }
 
+// --- Arten aus JSON laden + rendern -----------------------------------------
+static int species_load(const char* path, MGParams* mp, char* common, int csz,
+                        char* botan, int bsz){
+    FILE* f=fopen(path,"rb"); if(!f) return 1;
+    fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
+    if(sz<=0){ fclose(f); return 1; }
+    char* buf=malloc(sz+1); if(fread(buf,1,sz,f)!=(size_t)sz){} buf[sz]=0; fclose(f);
+    JDoc d; json_parse(buf,&d); free(buf);
+    mg_default(mp);
+    mp->seed        =(unsigned)json_num(&d,"seed",mp->seed);
+    mp->trunk_sides =(int)json_num(&d,"trunk_sides",mp->trunk_sides);
+    mp->base_radius =json_num(&d,"base_radius",mp->base_radius);
+    mp->step_len    =json_num(&d,"step_len",mp->step_len);
+    mp->trunk_steps =(int)json_num(&d,"trunk_steps",mp->trunk_steps);
+    mp->bare_steps  =(int)json_num(&d,"bare_steps",mp->bare_steps);
+    mp->taper       =json_num(&d,"taper",mp->taper);
+    mp->min_radius  =json_num(&d,"min_radius",mp->min_radius);
+    mp->twig_radius =json_num(&d,"twig_radius",mp->twig_radius);
+    mp->branch_chance=json_num(&d,"branch_chance",mp->branch_chance);
+    mp->max_order   =(int)json_num(&d,"max_order",mp->max_order);
+    mp->terminal_fork=(int)json_num(&d,"terminal_fork",mp->terminal_fork);
+    mp->branch_angle=json_num(&d,"branch_angle",mp->branch_angle);
+    mp->branch_angle_var=json_num(&d,"branch_angle_var",mp->branch_angle_var);
+    mp->order_len   =json_num(&d,"order_len",mp->order_len);
+    mp->order_radius=json_num(&d,"order_radius",mp->order_radius);
+    mp->wander      =json_num(&d,"wander",mp->wander);
+    mp->leader_bias =json_num(&d,"leader_bias",mp->leader_bias);
+    mp->branch_up_bias=json_num(&d,"branch_up_bias",mp->branch_up_bias);
+    mp->conical     =json_num(&d,"conical",mp->conical);
+    if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
+    if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
+    return 0;
+}
+
+// Rendert jede Art normalisiert: je zwei Ansichten als Thumbnail + HD (1080p).
+// Schreibt ausserdem ein Manifest (species_index.json) fuer die Galerie.
+typedef struct { char key[64], common[96], botan[96]; } SpInfo;
+
+static void render_species(TreeRenderer* r, const char* only){
+    DIR* dir=opendir("species");
+    if(!dir){ printf("kein species/-Ordner gefunden\n"); return; }
+    TreeParams col; neutral_params(&col);
+    SpInfo list[160]; int nlist=0;
+    struct dirent* e; char path[320];
+    const float angles[2]={25.0f,115.0f}; const char* tag[2]={"a","b"};
+    while((e=readdir(dir))){
+        const char* nm=e->d_name; int L=(int)strlen(nm);
+        if(L<6 || strcmp(nm+L-5,".json")) continue;
+        char base[64]; int bl=L-5; if(bl>63)bl=63; memcpy(base,nm,bl); base[bl]=0;
+        if(only && strcmp(only,base)) continue;
+        snprintf(path,sizeof(path),"species/%s",nm);
+        MGParams mp; char common[96], botan[96];
+        if(species_load(path,&mp,common,sizeof(common),botan,sizeof(botan))){ printf("  Fehler: %s\n",path); continue; }
+        TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
+        validate_mesh(&m, base);
+        printf("[species] %-16s %s\n", base, common); fflush(stdout);
+
+        TreeGPU gpu; memset(&gpu,0,sizeof(gpu)); tr_upload(&gpu,&m);
+        V3 mn={m.bb_min.x,m.bb_min.y,m.bb_min.z}, mx={m.bb_max.x,m.bb_max.y,m.bb_max.z};
+        V3 ctr=v3scale(v3add(mn,mx),0.5f); float ext=v3len(v3sub(mx,mn))*0.5f;
+        char out[360];
+        for(int k=0;k<2;++k){
+            snprintf(out,sizeof(out),"assets/shots/sp_%s_%s.png",base,tag[k]);
+            draw_view(r,&gpu,&col,ctr,ext,angles[k],out,THUMB_W,THUMB_H);
+            snprintf(out,sizeof(out),"assets/shots/sp_%s_%s_hd.png",base,tag[k]);
+            draw_view(r,&gpu,&col,ctr,ext,angles[k],out,HD_W,HD_H);
+        }
+        tr_free_gpu(&gpu); tree_mesh_free(&m);
+        if(nlist<160){ strncpy(list[nlist].key,base,63); list[nlist].key[63]=0;
+            strncpy(list[nlist].common,common,95); list[nlist].common[95]=0;
+            strncpy(list[nlist].botan,botan,95); list[nlist].botan[95]=0; nlist++; }
+    }
+    closedir(dir);
+
+    if(!only){                                   // Manifest fuer die Galerie schreiben
+        FILE* f=fopen("assets/shots/species_index.json","wb");
+        if(f){ fprintf(f,"[\n");
+            for(int i=0;i<nlist;++i)
+                fprintf(f,"  {\"key\":\"%s\",\"common\":\"%s\",\"botanical\":\"%s\"}%s\n",
+                        list[i].key,list[i].common,list[i].botan, i<nlist-1?",":"");
+            fprintf(f,"]\n"); fclose(f);
+            printf("Manifest: %d Arten\n", nlist);
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (egl_up()) return 1;
     printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
     TreeRenderer r; tr_init(&r);
-    GLuint col,dep; make_fbo(IMG_W,IMG_H,&col,&dep);
+    GLuint col,dep; make_fbo(FBO_W,FBO_H,&col,&dep);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"fbo incomplete\n");return 1;}
 
     const char* only = argc>1 ? argv[1] : 0;
@@ -268,6 +367,7 @@ int main(int argc, char** argv) {
     if (only && strcmp(only, "grow") == 0) { render_growth(&r, seed); return 0; }
     if (only && strcmp(only, "four") == 0) { render_four(&r, seed); return 0; }
     if (only && strcmp(only, "wire") == 0) { render_wireframe_study(seed); return 0; }
+    if (only && strcmp(only, "species") == 0) { render_species(&r, argc>2?argv[2]:0); return 0; }
 
     printf("Generatoren: %d\n", tree_generator_count());
     char path[256];

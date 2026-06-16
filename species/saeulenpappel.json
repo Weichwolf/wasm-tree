@@ -1,0 +1,28 @@
+{
+  "name": "saeulenpappel",
+  "botanical": "Populus nigra 'Italica'",
+  "common": "Saeulenpappel / Lombardy poplar",
+  "habit": "schmal saeulenfoermig, steil aufrecht dem Stamm anliegende Aeste, sehr schmale Krone",
+  "height_m": 30, "spread_m": 4,
+
+  "seed": 7,
+  "trunk_sides": 9,
+  "base_radius": 0.05,
+  "step_len": 0.16,
+  "trunk_steps": 36,
+  "bare_steps": 6,
+  "taper": 0.972,
+  "min_radius": 0.005,
+  "twig_radius": 0.013,
+  "branch_chance": 0.9,
+  "max_order": 2,
+  "terminal_fork": 0,
+  "branch_angle": 18,
+  "branch_angle_var": 8,
+  "order_len": 0.4,
+  "order_radius": 0.44,
+  "wander": 6,
+  "leader_bias": 0.30,
+  "branch_up_bias": 0.42,
+  "conical": 0.0
+}

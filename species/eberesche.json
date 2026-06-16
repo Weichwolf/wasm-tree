@@ -1,0 +1,10 @@
+{
+  "name": "eberesche", "botanical": "Sorbus aucuparia", "common": "Eberesche / Rowan",
+  "habit": "kleiner schlanker Baum, lockere rundliche Krone, aufsteigende Aeste",
+  "height_m": 12, "spread_m": 6,
+  "seed": 18, "trunk_sides": 9, "base_radius": 0.05, "step_len": 0.16,
+  "trunk_steps": 20, "bare_steps": 7, "taper": 0.955, "min_radius": 0.004, "twig_radius": 0.01,
+  "branch_chance": 0.78, "max_order": 3, "terminal_fork": 1,
+  "branch_angle": 45, "branch_angle_var": 16, "order_len": 0.62, "order_radius": 0.48,
+  "wander": 9, "leader_bias": 0.16, "branch_up_bias": 0.18, "conical": 0.05
+}

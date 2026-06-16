@@ -111,6 +111,10 @@ void tree_build_generic(const TreeParams* p, TreeMesh* out);
 
 void tree_mesh_free(TreeMesh* m);
 
+// Normalisiert das Mesh: Basis in den Ursprung (y_min=0), in x/z zentriert, auf
+// Hoehe 1 skaliert. Ausgabe ist damit artunabhaengig einheitlich.
+void tree_normalize(TreeMesh* m);
+
 #ifdef __cplusplus
 }
 #endif

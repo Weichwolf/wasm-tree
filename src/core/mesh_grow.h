@@ -22,11 +22,15 @@ typedef struct {
     float twig_radius;     // unter diesem Radius: spitz zulaufen statt gabeln
     float branch_chance;   // je Kronenschritt: Wahrscheinlichkeit fuer einen Ast
     int   max_order;       // maximale Verzweigungsordnung
-    float branch_angle;    // Grad: Abspreizung des Astes von der Elternachse
+    int   terminal_fork;   // 1 = Triebe gabeln am Ende; 0 = spitz auslaufen (Nadelbaeume!)
+    float branch_angle;    // Grad VON DER STAMMACHSE (90=waagerecht, <90 aufrecht, >90 haengend)
+    float branch_angle_var;// Grad Streuung auf branch_angle
     float order_len;       // Schritt-Budget Kind = Eltern * order_len
     float order_radius;    // Astradius = Elternradius * order_radius
     float wander;          // Grad je Schritt (zufaelliges Schlaengeln)
-    float up_bias;         // Phototropismus (Aufwaertsbiegung)
+    float leader_bias;     // Aufwaerts-Tendenz des Stamms (Leittrieb-Geradheit)
+    float branch_up_bias;  // Aufwaerts/abwaerts-Tendenz der Aeste (negativ = haengend)
+    float conical;         // 0..1: obere Aeste kuerzer -> Kegelkrone (Nadelbaeume)
 } MGParams;
 
 void mg_default(MGParams* p);
