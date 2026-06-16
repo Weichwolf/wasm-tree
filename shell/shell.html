@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wasm-tree — prozeduraler Baum (Extrusionswachstum)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0c0d10; color: #cfd3dc;
+                 font-family: system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; align-items: center;
+           justify-content: center; gap: 8px; }
+    h1 { font-size: 14px; font-weight: 500; opacity: .65; margin: 10px 0 0; }
+    .hint { font-size: 12px; opacity: .45; margin: 0 0 8px; }
+    .hint b { color: #e3b778; font-weight: 600; }
+    canvas { background: #000; border-radius: 6px; outline: none;
+             box-shadow: 0 10px 40px rgba(0,0,0,.6); max-height: 86vh; }
+  </style>
+</head>
+<body>
+  <h1>wasm-tree — wasserdichtes Extrusionswachstum, rotierend</h1>
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <p class="hint"><b>Leertaste</b> / <b>N</b>: neuer Baum (anderer Seed)</p>
+  <script>
+    var Module = {
+      canvas: (() => {
+        const c = document.getElementById('canvas');
+        c.addEventListener('click', () => c.focus());
+        return c;
+      })(),
+      print:    (...a) => console.log(...a),
+      printErr: (...a) => console.error(...a),
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

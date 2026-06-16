@@ -1,0 +1,233 @@
+#include "render.h"
+#include <GLES3/gl3.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+// ============================================================================
+//  Shader (GLSL ES 3.00 -> laeuft auf WebGL2 und nativem GLES3)
+// ============================================================================
+static const char* SKY_VS =
+"#version 300 es\n"
+"const vec2 P[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));\n"
+"out vec2 uv;\n"
+"void main(){vec2 p=P[gl_VertexID];uv=p*0.5+0.5;gl_Position=vec4(p,0.999,1.);}\n";
+static const char* SKY_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec2 uv;out vec4 o;uniform vec3 top;uniform vec3 bot;\n"
+"void main(){float t=pow(clamp(uv.y,0.,1.),0.8);o=vec4(mix(bot,top,t),1.);}\n";
+
+// --- Rinde ---
+static const char* BARK_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 a_pos;\n"
+"layout(location=1) in vec3 a_nrm;\n"
+"layout(location=2) in vec2 a_uv;\n"
+"layout(location=3) in vec3 a_tan;\n"
+"uniform mat4 u_mvp; uniform mat4 u_model;\n"
+"out vec3 v_wpos; out vec3 v_opos; out vec3 v_nrm; out vec3 v_tan; out vec2 v_uv;\n"
+"void main(){\n"
+"  v_opos=a_pos;\n"
+"  v_wpos=(u_model*vec4(a_pos,1.)).xyz;\n"
+"  v_nrm =mat3(u_model)*a_nrm;\n"
+"  v_tan =mat3(u_model)*a_tan;\n"
+"  v_uv=a_uv;\n"
+"  gl_Position=u_mvp*vec4(a_pos,1.);\n"
+"}\n";
+
+static const char* BARK_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec3 v_wpos; in vec3 v_opos; in vec3 v_nrm; in vec3 v_tan; in vec2 v_uv;\n"
+"out vec4 o;\n"
+"uniform vec3 u_cam; uniform vec3 u_light;\n"
+"uniform vec3 u_col; uniform vec3 u_col2; uniform float u_freq; uniform float u_ridge;\n"
+"float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n"
+"float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);\n"
+"  float n=mix(mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),f.x),\n"
+"                  mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),\n"
+"              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),\n"
+"                  mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);\n"
+"  return n;}\n"
+// Rinden-Hoehenfeld: entlang der Astachse (tan) gestaucht -> vertikale Furchen.
+"float barkH(vec3 P){\n"
+"  vec3 T=normalize(v_tan);\n"
+"  float ax=dot(P,T);\n"
+"  vec3 perp=P-T*ax;\n"
+"  vec3 q=perp*u_freq + T*(ax*u_freq*0.18);\n"
+"  float f=0.0,a=0.5;vec3 p=q;\n"
+"  for(int i=0;i<4;i++){\n"
+"     float n=vnoise(p);\n"
+"     float ridged=1.0-abs(n*2.0-1.0);\n"
+"     f+=a*mix(n,ridged*ridged,u_ridge);\n"
+"     p*=2.03;a*=0.5;}\n"
+"  return f;}\n"
+"void main(){\n"
+"  vec3 N=normalize(v_nrm);\n"
+"  vec3 T=normalize(v_tan-N*dot(v_tan,N));\n"
+"  vec3 B=normalize(cross(N,T));\n"
+"  float e=0.06/max(u_freq,0.001);\n"
+"  float h0=barkH(v_opos);\n"
+"  float ht=barkH(v_opos+T*e);\n"
+"  float hb=barkH(v_opos+B*e);\n"
+"  vec3 Np=normalize(N-(T*(ht-h0)+B*(hb-h0))*(0.7/e));\n"
+"  vec3 L=normalize(u_light);\n"
+"  vec3 V=normalize(u_cam-v_wpos);\n"
+"  float diff=max(dot(Np,L),0.0);\n"
+"  float amb=0.30+0.20*Np.y;                 // Himmel oben heller\n"
+"  float ao=mix(0.55,1.0,smoothstep(0.0,0.6,h0)); // Furchen dunkler\n"
+"  vec3 base=mix(u_col2,u_col,smoothstep(0.2,0.8,h0));\n"
+"  float spec=pow(max(dot(reflect(-L,Np),V),0.0),12.0)*0.10;\n"
+"  vec3 col=base*((amb+0.9*diff)*ao)+vec3(spec);\n"
+"  col=pow(col,vec3(0.4545));               // Gamma\n"
+"  o=vec4(col,1.0);\n"
+"}\n";
+
+// --- Blaetter (doppelseitig, mit Backlight-Transluzenz) ---
+static const char* LEAF_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 a_pos;\n"
+"layout(location=1) in vec3 a_nrm;\n"
+"layout(location=2) in vec2 a_uv;\n"
+"uniform mat4 u_mvp; uniform mat4 u_model;\n"
+"out vec3 v_wpos; out vec3 v_nrm; out vec2 v_uv;\n"
+"void main(){v_wpos=(u_model*vec4(a_pos,1.)).xyz;v_nrm=mat3(u_model)*a_nrm;v_uv=a_uv;\n"
+"  gl_Position=u_mvp*vec4(a_pos,1.);}\n";
+
+// Blatt = echtes Modell (Geometrie). Shader nur Standard-Beleuchtung mit
+// Transluzenz (Gegenlicht) und leichter Farbvariation pro Blatt. Form, Adern und
+// Woelbung stecken in der Geometrie, nicht im Shader. u_uv.y: 0 Basis .. 1 Spitze.
+static const char* LEAF_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
+"uniform vec3 u_cam; uniform vec3 u_light; uniform vec3 u_col; uniform vec3 u_col2;\n"
+"void main(){\n"
+"  vec3 N=normalize(v_nrm);\n"
+"  vec3 V=normalize(u_cam-v_wpos);\n"
+"  if(dot(N,V)<0.0) N=-N;                       // doppelseitig\n"
+"  vec3 L=normalize(u_light);\n"
+"  float diff=max(dot(N,L),0.0);\n"
+"  float trans=pow(max(dot(-V,L),0.0),3.0);     // Durchscheinen im Gegenlicht\n"
+"  vec3 base=mix(u_col2,u_col,smoothstep(0.0,1.0,v_uv.y)); // Basis dunkler, Spitze heller\n"
+"  vec3 col=base*(0.30+0.85*diff)+base*trans*0.9;\n"
+"  col=pow(col,vec3(0.4545));\n"
+"  o=vec4(col,1.0);\n"
+"}\n";
+
+// ============================================================================
+static unsigned compile(unsigned type, const char* src) {
+    unsigned s = glCreateShader(type);
+    glShaderSource(s, 1, &src, 0); glCompileShader(s);
+    int ok; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[1024]; glGetShaderInfoLog(s, 1024, 0, log);
+               fprintf(stderr, "[shader] %s\n", log); }
+    return s;
+}
+static unsigned linkp(const char* vs, const char* fs) {
+    unsigned p = glCreateProgram();
+    unsigned v = compile(GL_VERTEX_SHADER, vs), f = compile(GL_FRAGMENT_SHADER, fs);
+    glAttachShader(p, v); glAttachShader(p, f); glLinkProgram(p);
+    int ok; glGetProgramiv(p, GL_LINK_STATUS, &ok);
+    if (!ok) { char log[1024]; glGetProgramInfoLog(p, 1024, 0, log);
+               fprintf(stderr, "[link] %s\n", log); }
+    glDeleteShader(v); glDeleteShader(f);
+    return p;
+}
+
+int tr_init(TreeRenderer* r) {
+    r->sky_prog  = linkp(SKY_VS, SKY_FS);
+    r->u_s_top = glGetUniformLocation(r->sky_prog, "top");
+    r->u_s_bot = glGetUniformLocation(r->sky_prog, "bot");
+
+    r->bark_prog = linkp(BARK_VS, BARK_FS);
+    r->u_b_mvp   = glGetUniformLocation(r->bark_prog, "u_mvp");
+    r->u_b_model = glGetUniformLocation(r->bark_prog, "u_model");
+    r->u_b_cam   = glGetUniformLocation(r->bark_prog, "u_cam");
+    r->u_b_light = glGetUniformLocation(r->bark_prog, "u_light");
+    r->u_b_col   = glGetUniformLocation(r->bark_prog, "u_col");
+    r->u_b_col2  = glGetUniformLocation(r->bark_prog, "u_col2");
+    r->u_b_freq  = glGetUniformLocation(r->bark_prog, "u_freq");
+    r->u_b_ridge = glGetUniformLocation(r->bark_prog, "u_ridge");
+
+    r->leaf_prog = linkp(LEAF_VS, LEAF_FS);
+    r->u_l_mvp   = glGetUniformLocation(r->leaf_prog, "u_mvp");
+    r->u_l_model = glGetUniformLocation(r->leaf_prog, "u_model");
+    r->u_l_cam   = glGetUniformLocation(r->leaf_prog, "u_cam");
+    r->u_l_light = glGetUniformLocation(r->leaf_prog, "u_light");
+    r->u_l_col   = glGetUniformLocation(r->leaf_prog, "u_col");
+    r->u_l_col2  = glGetUniformLocation(r->leaf_prog, "u_col2");
+
+    glGenVertexArrays(1, &r->dummy_vao);
+    return 0;
+}
+
+void tr_upload(TreeGPU* g, const TreeMesh* m) {
+    glGenVertexArrays(1, &g->bark_vao); glBindVertexArray(g->bark_vao);
+    glGenBuffers(1, &g->bark_vbo); glBindBuffer(GL_ARRAY_BUFFER, g->bark_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (long)m->bark_vcount*TREE_BARK_FLOATS*sizeof(float), m->bark_v, GL_STATIC_DRAW);
+    glGenBuffers(1, &g->bark_ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g->bark_ibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (long)m->bark_icount*sizeof(unsigned), m->bark_i, GL_STATIC_DRAW);
+    int st = TREE_BARK_FLOATS*sizeof(float);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);              glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,st,(void*)(3*sizeof(float)));glEnableVertexAttribArray(1);
+    glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,st,(void*)(6*sizeof(float)));glEnableVertexAttribArray(2);
+    glVertexAttribPointer(3,3,GL_FLOAT,GL_FALSE,st,(void*)(8*sizeof(float)));glEnableVertexAttribArray(3);
+    g->bark_icount = m->bark_icount;
+
+    g->leaf_icount = m->leaf_icount;
+    if (m->leaf_icount > 0) {
+        glGenVertexArrays(1, &g->leaf_vao); glBindVertexArray(g->leaf_vao);
+        glGenBuffers(1, &g->leaf_vbo); glBindBuffer(GL_ARRAY_BUFFER, g->leaf_vbo);
+        glBufferData(GL_ARRAY_BUFFER, (long)m->leaf_vcount*TREE_LEAF_FLOATS*sizeof(float), m->leaf_v, GL_STATIC_DRAW);
+        glGenBuffers(1, &g->leaf_ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g->leaf_ibo);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (long)m->leaf_icount*sizeof(unsigned), m->leaf_i, GL_STATIC_DRAW);
+        int ls = TREE_LEAF_FLOATS*sizeof(float);
+        glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,ls,(void*)0);              glEnableVertexAttribArray(0);
+        glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,ls,(void*)(3*sizeof(float)));glEnableVertexAttribArray(1);
+        glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,ls,(void*)(6*sizeof(float)));glEnableVertexAttribArray(2);
+    }
+    glBindVertexArray(0);
+}
+
+void tr_free_gpu(TreeGPU* g) {
+    if (g->bark_vao) glDeleteVertexArrays(1,&g->bark_vao);
+    if (g->bark_vbo) glDeleteBuffers(1,&g->bark_vbo);
+    if (g->bark_ibo) glDeleteBuffers(1,&g->bark_ibo);
+    if (g->leaf_vao) glDeleteVertexArrays(1,&g->leaf_vao);
+    if (g->leaf_vbo) glDeleteBuffers(1,&g->leaf_vbo);
+    if (g->leaf_ibo) glDeleteBuffers(1,&g->leaf_ibo);
+}
+
+void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]) {
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(r->sky_prog);
+    glUniform3fv(r->u_s_top,1,top); glUniform3fv(r->u_s_bot,1,bot);
+    glBindVertexArray(r->dummy_vao);
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glEnable(GL_DEPTH_TEST);
+}
+
+void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
+             const float* mvp, const float* model,
+             const float cam[3], const float light[3]) {
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
+    glUseProgram(r->bark_prog);
+    glUniformMatrix4fv(r->u_b_mvp,1,GL_FALSE,mvp);
+    glUniformMatrix4fv(r->u_b_model,1,GL_FALSE,model);
+    glUniform3fv(r->u_b_cam,1,cam); glUniform3fv(r->u_b_light,1,light);
+    glUniform3fv(r->u_b_col,1,p->bark_color); glUniform3fv(r->u_b_col2,1,p->bark_color2);
+    glUniform1f(r->u_b_freq,p->bark_freq); glUniform1f(r->u_b_ridge,p->bark_ridge);
+    glBindVertexArray(g->bark_vao);
+    glDrawElements(GL_TRIANGLES,g->bark_icount,GL_UNSIGNED_INT,0);
+
+    if (g->leaf_icount > 0) {
+        glDisable(GL_CULL_FACE);
+        glUseProgram(r->leaf_prog);
+        glUniformMatrix4fv(r->u_l_mvp,1,GL_FALSE,mvp);
+        glUniformMatrix4fv(r->u_l_model,1,GL_FALSE,model);
+        glUniform3fv(r->u_l_cam,1,cam); glUniform3fv(r->u_l_light,1,light);
+        glUniform3fv(r->u_l_col,1,p->leaf_color); glUniform3fv(r->u_l_col2,1,p->leaf_color2);
+        glBindVertexArray(g->leaf_vao);
+        glDrawElements(GL_TRIANGLES,g->leaf_icount,GL_UNSIGNED_INT,0);
+    }
+    glBindVertexArray(0);
+}

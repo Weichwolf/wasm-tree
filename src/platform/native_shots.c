@@ -1,0 +1,285 @@
+// Native Headless-Renderer: EGL surfaceless + GLES3 (Mesa). Rendert jeden (oder
+// einen gewaehlten) Generator aus mehreren Kamerawinkeln in PNGs unter
+// assets/shots/. Dient der Selbst-Begutachtung vor dem User-Voting.
+//
+// Aufruf:  tree_shots [generator_name] [seed]
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES3/gl3.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "tree/tree.h"
+#include "render/render.h"
+#include "core/vmath.h"
+#include "core/grow_sim.h"
+#include "core/mesh_grow.h"
+#include "png.h"
+
+#define IMG_W 640
+#define IMG_H 800
+
+static EGLDisplay g_dpy; static EGLContext g_ctx;
+
+static int egl_up(void) {
+    g_dpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, 0);
+    if (g_dpy == EGL_NO_DISPLAY) { fprintf(stderr,"no egl display\n"); return 1; }
+    if (!eglInitialize(g_dpy, 0, 0)) { fprintf(stderr,"egl init fail\n"); return 1; }
+    EGLint ca[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                    EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,
+                    EGL_DEPTH_SIZE,24, EGL_NONE };
+    EGLConfig cfg; EGLint n;
+    if (!eglChooseConfig(g_dpy, ca, &cfg, 1, &n) || n<1) { fprintf(stderr,"choose fail\n"); return 1; }
+    eglBindAPI(EGL_OPENGL_ES_API);
+    EGLint cx[] = { EGL_CONTEXT_MAJOR_VERSION,3, EGL_CONTEXT_MINOR_VERSION,0, EGL_NONE };
+    g_ctx = eglCreateContext(g_dpy, cfg, EGL_NO_CONTEXT, cx);
+    if (g_ctx == EGL_NO_CONTEXT) { fprintf(stderr,"ctx fail\n"); return 1; }
+    if (!eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, g_ctx)) { fprintf(stderr,"makecurrent fail\n"); return 1; }
+    return 0;
+}
+
+static GLuint make_fbo(int w, int h, GLuint* col, GLuint* dep) {
+    GLuint fbo; glGenFramebuffers(1,&fbo); glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    glGenTextures(1,col); glBindTexture(GL_TEXTURE_2D,*col);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,0);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,*col,0);
+    glGenRenderbuffers(1,dep); glBindRenderbuffer(GL_RENDERBUFFER,*dep);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,w,h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,*dep);
+    return fbo;
+}
+
+static void save_png(const char* path, int w, int h) {
+    unsigned char* px = malloc((size_t)w*h*4);
+    glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    unsigned char* fl = malloc((size_t)w*h*4);
+    for (int y=0;y<h;++y) memcpy(&fl[(size_t)y*w*4], &px[(size_t)(h-1-y)*w*4], (size_t)w*4);
+    png_write_rgba(path, fl, w, h);
+    free(px); free(fl);
+    printf("  -> %s\n", path);
+}
+
+// --- Mesh-Validierung: zaehlt Rand- und Nicht-Mannigfaltigkeits-Kanten. -------
+// Wasserdicht <=> jede Kante wird von genau 2 Dreiecken geteilt (0 Randkanten).
+static int cmp_u64(const void* a, const void* b) {
+    uint64_t x=*(const uint64_t*)a, y=*(const uint64_t*)b;
+    return (x>y)-(x<y);
+}
+static int validate_mesh(const TreeMesh* m, const char* tag) {
+    int ne = m->bark_icount;                       // 3 Kanten je Dreieck
+    if (ne == 0) { printf("  [validate %s] leeres Mesh\n", tag); return 0; }
+    uint64_t* ed = (uint64_t*)malloc(sizeof(uint64_t)*ne);
+    int t = 0;
+    for (int i=0; i+2 < m->bark_icount; i+=3) {
+        unsigned v[3]={m->bark_i[i],m->bark_i[i+1],m->bark_i[i+2]};
+        for (int e=0;e<3;++e){
+            unsigned a=v[e], b=v[(e+1)%3];
+            if (a>b){unsigned s=a;a=b;b=s;}
+            ed[t++] = ((uint64_t)a<<32)|b;
+        }
+    }
+    qsort(ed, t, sizeof(uint64_t), cmp_u64);
+    int boundary=0, nonman=0, i=0;
+    while (i<t){ int j=i+1; while(j<t && ed[j]==ed[i]) j++;
+        int c=j-i; if(c==1)boundary++; else if(c>2)nonman++; i=j; }
+    free(ed);
+    printf("  [validate %s] tris=%d  Randkanten=%d  nicht-mannigfaltig=%d  -> %s\n",
+           tag, m->bark_icount/3, boundary, nonman,
+           (boundary==0 && nonman==0) ? "WASSERDICHT" : "FEHLER");
+    return boundary;
+}
+
+// Framing aus Bounding Box + Zeichnen + Speichern. Geteilt von Generator- und
+// Wachstums-Pfad.
+static void render_mesh(TreeRenderer* r, const TreeMesh* m, const TreeParams* p,
+                        float az_deg, const char* outpath) {
+    validate_mesh(m, outpath);
+    TreeGPU gpu; memset(&gpu,0,sizeof(gpu)); tr_upload(&gpu, m);
+    V3 mn = {m->bb_min.x,m->bb_min.y,m->bb_min.z}, mx = {m->bb_max.x,m->bb_max.y,m->bb_max.z};
+    V3 ctr = v3scale(v3add(mn,mx),0.5f);
+    float ext = v3len(v3sub(mx,mn))*0.5f;
+    float dist = ext / 0.45f;
+    float az = az_deg*0.01745f, el = 0.18f;
+    V3 eye = v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
+    float proj[16], view[16], mvp[16], model[16];
+    m4_identity(model);
+    m4_perspective(proj, 0.7f, (float)IMG_W/IMG_H, 0.05f, dist*4.0f);
+    m4_lookat(view, eye, ctr, v3(0,1,0));
+    m4_mul(mvp, proj, view);
+
+    glViewport(0,0,IMG_W,IMG_H);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float sky_top[3]={0.45f,0.62f,0.85f}, sky_bot[3]={0.82f,0.86f,0.84f};
+    tr_sky(r, sky_top, sky_bot);
+    float cam[3]={eye.x,eye.y,eye.z};
+    V3 ld = v3norm(v3(0.5f,0.8f,0.4f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw(r,&gpu,p,mvp,model,cam,light);
+    glFinish();
+    save_png(outpath, IMG_W, IMG_H);
+    printf("  bark %d tris, leaves %d tris\n", m->bark_icount/3, m->leaf_icount/3);
+    tr_free_gpu(&gpu);
+}
+
+static void render_one(TreeRenderer* r, const TreeGenerator* gen, unsigned seed,
+                       float az_deg, const char* outpath) {
+    TreeParams p; gen->default_params(&p); if (seed) p.seed = seed;
+    TreeMesh m; gen->build(&p, &m);
+    render_mesh(r, &m, &p, az_deg, outpath);
+    tree_mesh_free(&m);
+}
+
+// Neutrale Render-Parameter (nur Farben) fuer den Wachstums-Pfad.
+static void neutral_params(TreeParams* p) {
+    memset(p, 0, sizeof(*p));
+    p->bark_color[0]=0.40f; p->bark_color[1]=0.31f; p->bark_color[2]=0.23f;
+    p->bark_color2[0]=0.26f;p->bark_color2[1]=0.20f;p->bark_color2[2]=0.14f;
+    p->bark_freq = 4.0f; p->bark_ridge = 0.2f;        // ruhige Rinde (Struktur-Fokus)
+}
+
+// Zeigt mehrere Wachstumsstadien der Space-Colonization-Simulation.
+static void render_growth(TreeRenderer* r, unsigned seed) {
+    SimParams sp; sim_default_params(&sp); if (seed) sp.seed = seed;
+    TreeParams p; neutral_params(&p);
+    int stages[5] = {12, 25, 45, 80, 160};
+    char path[256];
+    for (int s = 0; s < 5; ++s) {
+        TreeMesh m; sim_grow_mesh(&sp, stages[s], &m);
+        snprintf(path, sizeof(path), "assets/shots/grow_%03d.png", stages[s]);
+        printf("[grow] %d Iterationen\n", stages[s]);
+        render_mesh(r, &m, &p, 35.0f, path);
+        tree_mesh_free(&m);
+    }
+}
+
+// Vier Wachstums-Varianten (eine Variable: der Wuchscharakter der Space-
+// Colonization) -> assets/shots/v0..v3.png fuer das 2x2-Voting.
+static void render_four(TreeRenderer* r, unsigned seed) {
+    TreeParams p; neutral_params(&p);
+    // Runde 3: mesh-natives Extrusionswachstum -> ein zusammenhaengendes,
+    // wasserdichtes Gewaechs (Aeste extrudieren aus dem Stamm). Klarer Stamm,
+    // dann Krone. Variable: Kronencharakter.
+    MGParams V[4];
+    for (int i=0;i<4;++i){ mg_default(&V[i]); V[i].seed = seed?seed:1; }
+    // A: Standard-Baum (klarer Stamm, mittlere Krone)
+    // B: hoeher, schlanker Stamm
+    V[1].trunk_steps=34; V[1].bare_steps=14; V[1].base_radius=0.06f; V[1].branch_angle=42.0f;
+    // C: breiter ausladende Krone
+    V[2].branch_angle=66.0f; V[2].order_len=0.70f; V[2].up_bias=0.06f;
+    // D: dichter verzweigt
+    V[3].branch_chance=1.0f; V[3].max_order=4; V[3].order_len=0.66f;
+
+    char path[256];
+    for (int i=0;i<4;++i){
+        TreeMesh m; mg_build(&V[i], &m);
+        snprintf(path,sizeof(path),"assets/shots/v%d.png", i);
+        printf("[four] v%d\n", i);
+        render_mesh(r, &m, &p, 35.0f, path);
+        tree_mesh_free(&m);
+    }
+}
+
+// --- Wireframe-Nahaufnahme zur Topologie-Diagnose ---------------------------
+static GLuint mini_prog(const char* vs, const char* fs){
+    GLuint v=glCreateShader(GL_VERTEX_SHADER); glShaderSource(v,1,&vs,0); glCompileShader(v);
+    GLuint f=glCreateShader(GL_FRAGMENT_SHADER); glShaderSource(f,1,&fs,0); glCompileShader(f);
+    GLuint p=glCreateProgram(); glAttachShader(p,v); glAttachShader(p,f); glLinkProgram(p);
+    glDeleteShader(v); glDeleteShader(f); return p;
+}
+static void render_wire(const TreeMesh* m, V3 center, float dist, float az_deg,
+                        const char* path){
+    static GLuint fillP=0, lineP=0;
+    if(!fillP){
+        fillP=mini_prog(
+          "#version 300 es\nlayout(location=0) in vec3 p;layout(location=1) in vec3 n;"
+          "uniform mat4 mvp;uniform mat4 model;out vec3 vn;"
+          "void main(){vn=mat3(model)*n;gl_Position=mvp*vec4(p,1.);}",
+          "#version 300 es\nprecision mediump float;in vec3 vn;out vec4 o;"
+          "void main(){float d=max(dot(normalize(vn),normalize(vec3(0.4,0.8,0.5))),0.0);"
+          "o=vec4(vec3(0.80)*(0.45+0.55*d),1.);}");
+        lineP=mini_prog(
+          "#version 300 es\nlayout(location=0) in vec3 p;uniform mat4 mvp;"
+          "void main(){gl_Position=mvp*vec4(p,1.);}",
+          "#version 300 es\nprecision mediump float;out vec4 o;void main(){o=vec4(0.04,0.05,0.09,1.);}");
+    }
+    GLuint vao,vbo,tibo,libo;
+    glGenVertexArrays(1,&vao); glBindVertexArray(vao);
+    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
+    glBufferData(GL_ARRAY_BUFFER,(long)m->bark_vcount*TREE_BARK_FLOATS*sizeof(float),m->bark_v,GL_STATIC_DRAW);
+    int st=TREE_BARK_FLOATS*sizeof(float);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0); glEnableVertexAttribArray(0);
+    glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,st,(void*)(3*sizeof(float))); glEnableVertexAttribArray(1);
+    glGenBuffers(1,&tibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,tibo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,(long)m->bark_icount*sizeof(unsigned),m->bark_i,GL_STATIC_DRAW);
+    // Kantenliste
+    int ne=m->bark_icount*2; unsigned* el=malloc(sizeof(unsigned)*ne); int t=0;
+    for(int i=0;i+2<m->bark_icount;i+=3){
+        unsigned a=m->bark_i[i],b=m->bark_i[i+1],c=m->bark_i[i+2];
+        el[t++]=a;el[t++]=b; el[t++]=b;el[t++]=c; el[t++]=c;el[t++]=a;
+    }
+    glGenBuffers(1,&libo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,libo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,(long)ne*sizeof(unsigned),el,GL_STATIC_DRAW);
+
+    float az=az_deg*0.01745f, el2=0.12f;
+    V3 eye=v3add(center, v3(cosf(el2)*sinf(az)*dist, sinf(el2)*dist, cosf(el2)*cosf(az)*dist));
+    float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+    m4_perspective(proj,0.7f,(float)IMG_W/IMG_H,0.01f,dist*6.0f);
+    m4_lookat(view,eye,center,v3(0,1,0)); m4_mul(mvp,proj,view);
+
+    glViewport(0,0,IMG_W,IMG_H); glEnable(GL_DEPTH_TEST);
+    glClearColor(0.93f,0.94f,0.96f,1.0f); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    glUseProgram(fillP);
+    glUniformMatrix4fv(glGetUniformLocation(fillP,"mvp"),1,GL_FALSE,mvp);
+    glUniformMatrix4fv(glGetUniformLocation(fillP,"model"),1,GL_FALSE,model);
+    glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.0f,1.0f);
+    glBindVertexArray(vao); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,tibo);
+    glDrawElements(GL_TRIANGLES,m->bark_icount,GL_UNSIGNED_INT,0);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glUseProgram(lineP);
+    glUniformMatrix4fv(glGetUniformLocation(lineP,"mvp"),1,GL_FALSE,mvp);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,libo);
+    glDrawElements(GL_LINES,ne,GL_UNSIGNED_INT,0);
+    glFinish();
+    save_png(path,IMG_W,IMG_H);
+    glDeleteVertexArrays(1,&vao); glDeleteBuffers(1,&vbo);
+    glDeleteBuffers(1,&tibo); glDeleteBuffers(1,&libo); free(el);
+}
+
+static void render_wireframe_study(unsigned seed){
+    MGParams mp; mg_default(&mp); if(seed)mp.seed=seed;
+    TreeMesh m; mg_build(&mp,&m);
+    float jy = mp.bare_steps*mp.step_len + 0.25f;     // erste Astansaetze
+    render_wire(&m, v3(0,jy,0), 0.8f, 30.0f, "assets/shots/wire_junction.png");
+    render_wire(&m, v3(0,jy+0.5f,0), 1.4f, 70.0f, "assets/shots/wire_crown.png");
+    tree_mesh_free(&m);
+}
+
+int main(int argc, char** argv) {
+    if (egl_up()) return 1;
+    printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+    TreeRenderer r; tr_init(&r);
+    GLuint col,dep; make_fbo(IMG_W,IMG_H,&col,&dep);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"fbo incomplete\n");return 1;}
+
+    const char* only = argc>1 ? argv[1] : 0;
+    unsigned seed = argc>2 ? (unsigned)atoi(argv[2]) : 0;
+
+    if (only && strcmp(only, "grow") == 0) { render_growth(&r, seed); return 0; }
+    if (only && strcmp(only, "four") == 0) { render_four(&r, seed); return 0; }
+    if (only && strcmp(only, "wire") == 0) { render_wireframe_study(seed); return 0; }
+
+    printf("Generatoren: %d\n", tree_generator_count());
+    char path[256];
+    for (int i=0;i<tree_generator_count();++i) {
+        const TreeGenerator* gen = tree_generator_at(i);
+        if (only && strcmp(only,gen->name)!=0) continue;
+        printf("[%s] %s\n", gen->name, gen->species);
+        float angles[2] = {35.0f, 125.0f};
+        for (int a=0;a<2;++a) {
+            snprintf(path,sizeof(path),"assets/shots/%s_a%d.png", gen->name, a);
+            render_one(&r, gen, seed, angles[a], path);
+        }
+    }
+    return 0;
+}
