@@ -219,7 +219,7 @@ GLSL_H21
 GLSL_SEASONCOL
 "void main(){\n"
 "  vec4 t=texture(u_atlas,v_uv);\n"
-"  if(t.a<0.5) discard;                          // Cutout\n"
+"  if(t.a<0.15) discard;                         // nur voll-transparent verwerfen\n"
 "  float g=dot(t.rgb,vec3(0.333));               // Luminanz = Aderdetail\n"
 "  vec3 N=normalize(v_nrm); vec3 V=normalize(u_cam-v_wpos); if(dot(N,V)<0.0)N=-N;\n"
 "  vec3 L=normalize(u_light);\n"
@@ -228,7 +228,7 @@ GLSL_SEASONCOL
 "  float sv=clamp(u_season + (var-0.5)*0.38, 0.0, 1.0);   // Saison pro Blatt streuen\n"
 "  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint;\n"
 "  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
-"  col=pow(col,vec3(0.4545)); o=vec4(col,1.0);\n"
+"  col=pow(col,vec3(0.4545)); o=vec4(col,t.a);   // Alpha -> Alpha-to-Coverage (MSAA-Kanten)\n"
 "}\n";
 
 // Instanzierte Laub-Karte: geteilter Quad via gl_VertexID, Transform pro Instanz,
@@ -288,8 +288,8 @@ static const char* IMPOSTOR_FS =
 "  vec2 oc=clamp(hemiOctEnc(vd),0.0,0.999);\n"
 "  vec2 cell=floor(oc*u_N);\n"
 "  vec2 uv=(cell + clamp(v_uv,0.003,0.997))/u_N;\n"
-"  vec4 t=texture(u_atlas,uv); if(t.a<0.22) discard;\n"
-"  o=vec4(t.rgb,1.0); }\n";
+"  vec4 t=texture(u_atlas,uv); if(t.a<0.15) discard;\n"
+"  o=vec4(t.rgb,t.a); }\n";   // Alpha -> Alpha-to-Coverage
 
 // Instanzierte Impostoren: ein Draw Call fuer den ganzen Wald. Billboard (Y-Achse)
 // + Octahedral-Zelle werden je Instanz aus u_cam und i_center/i_size berechnet.
@@ -313,8 +313,8 @@ static const char* IMPOSTOR_INST_FS =
 "  vec2 oc=clamp(hemiOctEnc(vd),0.0,0.999);\n"
 "  vec2 cell=floor(oc*u_N);\n"
 "  vec2 uv=(cell + clamp(v_uv,0.003,0.997))/u_N;\n"
-"  vec4 t=texture(u_atlas,uv); if(t.a<0.22) discard;\n"
-"  o=vec4(t.rgb,1.0); }\n";
+"  vec4 t=texture(u_atlas,uv); if(t.a<0.15) discard;\n"
+"  o=vec4(t.rgb,t.a); }\n";   // Alpha -> Alpha-to-Coverage
 
 // ============================================================================
 static unsigned compile(unsigned type, const char* src) {
@@ -420,6 +420,7 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
                       const float size[2], const float viewdir[3], const float* mvp,
                       const float camR[3], const float camU[3]){
     glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glUseProgram(r->impostor_prog);
     glUniformMatrix4fv(r->u_im_mvp,1,GL_FALSE,mvp);
     glUniform3fv(r->u_im_center,1,center); glUniform3fv(r->u_im_camR,1,camR);
@@ -429,6 +430,7 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
     glBindVertexArray(r->dummy_vao);
     glDrawArrays(GL_TRIANGLES,0,6);
     glBindVertexArray(0);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 // Alle Impostoren eines Atlas in EINEM instanced Draw Call. inst = je Baum
@@ -443,6 +445,7 @@ void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);     glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
     glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,st,(void*)(3*4)); glEnableVertexAttribArray(1); glVertexAttribDivisor(1,1);
     glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     glUseProgram(r->impostor_inst_prog);
     glUniformMatrix4fv(r->u_imi_vp,1,GL_FALSE,vp);
     glUniform3fv(r->u_imi_cam,1,cam); glUniform1f(r->u_imi_N,(float)N);
@@ -450,6 +453,7 @@ void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
     glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
     glBindVertexArray(0);
     glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 // Viele Baeume mit gemeinsamem Rinden-Mesh in EINEM glDrawElementsInstanced.
@@ -501,6 +505,7 @@ void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas
     if (ci->count<=0) return;
     static const float white[3]={1,1,1}; if(!tint) tint=white;
     glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);          // weiche Cutout-Kanten (MSAA)
     glUseProgram(r->card_inst_prog);
     glUniformMatrix4fv(r->u_ci_mvp,1,GL_FALSE,mvp);
     glUniformMatrix4fv(r->u_ci_model,1,GL_FALSE,model);
@@ -513,6 +518,7 @@ void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas
     glBindVertexArray(ci->vao);
     glDrawArraysInstanced(GL_TRIANGLES,0,6,ci->count);
     glBindVertexArray(0);
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
 void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,

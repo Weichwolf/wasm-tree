@@ -31,7 +31,9 @@
 #define SEASON_AUTUMN 0.82f
 
 static EGLDisplay g_dpy; static EGLContext g_ctx;
-static GLuint g_main_fbo;       // Haupt-FBO (HD); Impostor-Bake nutzt eigenes
+static GLuint g_main_fbo;       // Haupt-FBO (HD, multisample); Impostor-Bake nutzt eigenes
+static GLuint g_resolve_fbo;    // Single-Sample-Aufloesungsziel fuer glReadPixels
+static int    g_msaa = 4;       // Sample-Zahl (0/1 = kein MSAA)
 
 static int egl_up(void) {
     g_dpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, 0);
@@ -63,13 +65,33 @@ static GLuint make_fbo(int w, int h, GLuint* col, GLuint* dep) {
     return fbo;
 }
 
+// Multisample-FBO (Farbe+Tiefe als MSAA-Renderbuffer, kein Textur-Attachment).
+static GLuint make_msaa_fbo(int w, int h, int samples, GLuint* col, GLuint* dep) {
+    GLuint fbo; glGenFramebuffers(1,&fbo); glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    glGenRenderbuffers(1,col); glBindRenderbuffer(GL_RENDERBUFFER,*col);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_RGBA8,w,h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,*col);
+    glGenRenderbuffers(1,dep); glBindRenderbuffer(GL_RENDERBUFFER,*dep);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_DEPTH_COMPONENT24,w,h);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,*dep);
+    return fbo;
+}
+
 static void save_png(const char* path, int w, int h) {
+    if (g_resolve_fbo){                                  // MSAA -> Single-Sample aufloesen
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, g_main_fbo);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_resolve_fbo);
+        glBlitFramebuffer(0,0,w,h, 0,0,w,h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_FRAMEBUFFER, g_resolve_fbo);
+    }
     unsigned char* px = malloc((size_t)w*h*4);
     glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    for (size_t i=0;i<(size_t)w*h;++i) px[i*4+3]=255;   // Szene ist opak (Himmel-Hintergrund)
     unsigned char* fl = malloc((size_t)w*h*4);
     for (int y=0;y<h;++y) memcpy(&fl[(size_t)y*w*4], &px[(size_t)(h-1-y)*w*4], (size_t)w*4);
     png_write_rgba(path, fl, w, h);
     free(px); free(fl);
+    if (g_resolve_fbo) glBindFramebuffer(GL_FRAMEBUFFER, g_main_fbo);  // weiter ins MSAA-Ziel
     printf("  -> %s\n", path);
 }
 
@@ -476,6 +498,7 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
     m4_ortho(proj,-hw,hw,cy-hh,cy+hh,-2.0f,2.0f);
     m4_lookat(view,v3(0,cy,1),v3(0,cy,0),v3(0,1,0));
     m4_mul(mvp,proj,view);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_resolve_fbo);       // Single-Sample (kein MSAA-Readback)
     glViewport(0,0,CW,CH); glClearColor(0,0,0,0);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     float cam[3]={0,cy,1}; V3 ld=v3norm(v3(0.15f,0.4f,0.9f)); float light[3]={ld.x,ld.y,ld.z};
@@ -483,6 +506,7 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
     glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    glBindFramebuffer(GL_FRAMEBUFFER, g_main_fbo);          // zurueck ins MSAA-Ziel
     unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
     for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
     alpha_bleed(fl,CW,CH,10);                    // schwarze Halos vermeiden
@@ -708,8 +732,11 @@ int main(int argc, char** argv) {
     if (egl_up()) return 1;
     printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
     TreeRenderer r; tr_init(&r);
-    GLuint col,dep; g_main_fbo = make_fbo(FBO_W,FBO_H,&col,&dep);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"fbo incomplete\n");return 1;}
+    GLuint mcol,mdep; g_main_fbo = make_msaa_fbo(FBO_W,FBO_H,g_msaa,&mcol,&mdep);   // MSAA-Hauptziel
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"msaa fbo incomplete\n");return 1;}
+    GLuint rcol,rdep; g_resolve_fbo = make_fbo(FBO_W,FBO_H,&rcol,&rdep);            // Aufloesungsziel
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"resolve fbo incomplete\n");return 1;}
+    glBindFramebuffer(GL_FRAMEBUFFER, g_main_fbo);
 
     const char* only = argc>1 ? argv[1] : 0;
     unsigned seed = argc>2 ? (unsigned)atoi(argv[2]) : 0;
