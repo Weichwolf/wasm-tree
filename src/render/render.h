@@ -18,6 +18,8 @@ typedef struct {
     int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
     unsigned card_inst_prog;
     int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time;
+    unsigned impostor_prog;
+    int u_im_mvp, u_im_center, u_im_camR, u_im_camU, u_im_size, u_im_atlas, u_im_view, u_im_N;
     int u_s_top, u_s_bot;
     unsigned dummy_vao;
 } TreeRenderer;
@@ -46,6 +48,11 @@ void tr_free_instances(CardInstances* ci);
 void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas,
                         float season, float time, const float* mvp, const float* model,
                         const float cam[3], const float light[3]);
+
+// Fern-LOD: Octahedral-Impostor (N*N Ansichten im Atlas) als ein kamerafestes Quad.
+void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center[3],
+                      const float size[2], const float viewdir[3], const float* mvp,
+                      const float camR[3], const float camU[3]);
 
 // Zeichnet Himmel-Gradient (fullscreen). top/bot = RGB.
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);

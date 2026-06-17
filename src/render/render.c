@@ -181,6 +181,27 @@ static const char* CARD_INST_VS =
 "  gl_Position=u_mvp*vec4(wp,1.0);\n"
 "}\n";
 
+// Octahedral-Impostor: kamerafestes Quad, das pro Pixel die passende gebackene
+// Ansicht (Hemi-Oktaeder-Zelle) aus dem Atlas zieht.
+static const char* IMPOSTOR_VS =
+"#version 300 es\n"
+"uniform mat4 u_mvp; uniform vec3 u_center; uniform vec3 u_camR; uniform vec3 u_camU; uniform vec2 u_size;\n"
+"out vec2 v_uv;\n"
+"const vec2 Q[6]=vec2[6](vec2(-0.5,-0.5),vec2(0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,0.5));\n"
+"void main(){ vec2 q=Q[gl_VertexID];\n"
+"  vec3 wp=u_center + u_camR*(q.x*u_size.x) + u_camU*(q.y*u_size.y);\n"
+"  v_uv=q+0.5; gl_Position=u_mvp*vec4(wp,1.0); }\n";
+static const char* IMPOSTOR_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec2 v_uv; out vec4 o; uniform sampler2D u_atlas; uniform vec3 u_view; uniform float u_N;\n"
+"vec2 hemiOctEnc(vec3 n){ n/=(abs(n.x)+abs(n.y)+abs(n.z)); return vec2(n.x+n.z,n.x-n.z)*0.5+0.5; }\n"
+"void main(){ vec3 vd=normalize(u_view); vd.y=max(vd.y,0.03);\n"
+"  vec2 oc=clamp(hemiOctEnc(vd),0.0,0.999);\n"
+"  vec2 cell=floor(oc*u_N);\n"
+"  vec2 uv=(cell + clamp(v_uv,0.003,0.997))/u_N;\n"
+"  vec4 t=texture(u_atlas,uv); if(t.a<0.35) discard;\n"
+"  o=vec4(t.rgb,1.0); }\n";
+
 // ============================================================================
 static unsigned compile(unsigned type, const char* src) {
     unsigned s = glCreateShader(type);
@@ -241,8 +262,33 @@ int tr_init(TreeRenderer* r) {
     r->u_ci_season = glGetUniformLocation(r->card_inst_prog, "u_season");
     r->u_ci_time   = glGetUniformLocation(r->card_inst_prog, "u_time");
 
+    r->impostor_prog = linkp(IMPOSTOR_VS, IMPOSTOR_FS);
+    r->u_im_mvp    = glGetUniformLocation(r->impostor_prog, "u_mvp");
+    r->u_im_center = glGetUniformLocation(r->impostor_prog, "u_center");
+    r->u_im_camR   = glGetUniformLocation(r->impostor_prog, "u_camR");
+    r->u_im_camU   = glGetUniformLocation(r->impostor_prog, "u_camU");
+    r->u_im_size   = glGetUniformLocation(r->impostor_prog, "u_size");
+    r->u_im_atlas  = glGetUniformLocation(r->impostor_prog, "u_atlas");
+    r->u_im_view   = glGetUniformLocation(r->impostor_prog, "u_view");
+    r->u_im_N      = glGetUniformLocation(r->impostor_prog, "u_N");
+
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
+}
+
+void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center[3],
+                      const float size[2], const float viewdir[3], const float* mvp,
+                      const float camR[3], const float camU[3]){
+    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glUseProgram(r->impostor_prog);
+    glUniformMatrix4fv(r->u_im_mvp,1,GL_FALSE,mvp);
+    glUniform3fv(r->u_im_center,1,center); glUniform3fv(r->u_im_camR,1,camR);
+    glUniform3fv(r->u_im_camU,1,camU); glUniform2fv(r->u_im_size,1,size);
+    glUniform3fv(r->u_im_view,1,viewdir); glUniform1f(r->u_im_N,(float)N);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas); glUniform1i(r->u_im_atlas,0);
+    glBindVertexArray(r->dummy_vao);
+    glDrawArrays(GL_TRIANGLES,0,6);
+    glBindVertexArray(0);
 }
 
 CardInstances tr_upload_instances(const float* inst, int count){

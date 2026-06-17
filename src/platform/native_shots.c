@@ -458,6 +458,44 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
     return tex;
 }
 
+// Hemi-Oktaeder: Gitterzelle (u,v) -> Blickrichtung auf der oberen Halbkugel.
+static V3 hemiOctDecode(float u, float v){
+    float fx=u*2.0f-1.0f, fy=v*2.0f-1.0f;
+    float nx=(fx+fy)*0.5f, nz=(fx-fy)*0.5f;
+    return v3norm(v3(nx, 1.0f-fabsf(nx)-fabsf(nz), nz));
+}
+
+// Backt den Baum (Rinde+Krone) aus N*N Richtungen in einen Octahedral-Impostor-Atlas.
+static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
+                              const CardInstances* cards, unsigned cardtex, float season,
+                              V3 ctr, float ext, int N, int cell, const char* base){
+    int AS=N*cell;
+    glViewport(0,0,AS,AS); glClearColor(0,0,0,0); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
+    for (int j=0;j<N;++j) for (int i=0;i<N;++i){
+        V3 dir=hemiOctDecode((i+0.5f)/N,(j+0.5f)/N);
+        V3 up = fabsf(dir.y)>0.95f ? v3(0,0,1) : v3(0,1,0);
+        V3 eye=v3add(ctr, v3scale(dir, ext*3.0f));
+        float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+        float hs=ext*1.02f; m4_ortho(proj,-hs,hs,-hs,hs,0.01f,ext*8.0f);
+        m4_lookat(view,eye,ctr,up); m4_mul(mvp,proj,view);
+        glViewport(i*cell,j*cell,cell,cell);
+        float cam[3]={eye.x,eye.y,eye.z};
+        tr_draw(r,bark,bp,mvp,model,cam,light);
+        tr_draw_cards_inst(r,cards,cardtex,season,0.0f,mvp,model,cam,light);
+    }
+    glFinish();
+    unsigned char* px=(unsigned char*)malloc((size_t)AS*AS*4);
+    glReadPixels(0,0,AS,AS,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    unsigned tex=tr_make_texture(px,AS,AS);                  // roh (GL-Orientierung) zum Sampeln
+    unsigned char* fl=(unsigned char*)malloc((size_t)AS*AS*4);
+    for(int y=0;y<AS;++y) memcpy(&fl[(size_t)y*AS*4],&px[(size_t)(AS-1-y)*AS*4],(size_t)AS*4);
+    char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_impostor_atlas.png",base);
+    png_write_rgba(path,fl,AS,AS);
+    free(px); free(fl);
+    return tex;
+}
+
 // Baum (Rinde) + Laub-Karten-Krone in einer Ansicht.
 static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
                             const CardInstances* cards, unsigned card, float season,
@@ -501,6 +539,26 @@ static void render_canopy(TreeRenderer* r, const char* only){
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,HD_W,HD_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,0.82f,ctr,ext,25.0f,out,HD_W,HD_H);
+
+        // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
+        int N=8, cell=128;
+        unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,0.10f,ctr,ext,N,cell,base);
+        {
+            float dist=ext/0.45f, az=25.0f*0.01745f, el=0.16f;
+            V3 eye=v3add(ctr,v3(cosf(el)*sinf(az)*dist,sinf(el)*dist,cosf(el)*cosf(az)*dist));
+            float proj[16],view[16],mvp[16]; m4_perspective(proj,0.7f,(float)HD_W/HD_H,0.05f,dist*4.0f);
+            m4_lookat(view,eye,ctr,v3(0,1,0)); m4_mul(mvp,proj,view);
+            V3 vd=v3norm(v3sub(eye,ctr)); V3 camR=v3norm(v3cross(vd,v3(0,1,0)));
+            float center[3]={ctr.x,ctr.y,ctr.z}, size[2]={ext*2.04f,ext*2.04f};
+            float viewd[3]={vd.x,vd.y,vd.z}, cR[3]={camR.x,camR.y,camR.z}, cU[3]={0,1,0};
+            glViewport(0,0,HD_W,HD_H); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+            float st[3]={0.45f,0.62f,0.85f}, sb[3]={0.82f,0.86f,0.84f}; tr_sky(r,st,sb);
+            tr_draw_impostor(r,imp,N,center,size,viewd,mvp,cR,cU);
+            glFinish();
+            snprintf(out,sizeof(out),"assets/shots/sp_%s_impostor.png",base);
+            save_png(out,HD_W,HD_H);
+        }
+        glDeleteTextures(1,&imp);
         tr_free_gpu(&bg); tr_free_instances(&cg); glDeleteTextures(1,&card);
         tree_mesh_free(&m);
     }
