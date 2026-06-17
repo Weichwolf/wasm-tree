@@ -16,9 +16,14 @@ typedef struct {
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
     unsigned card_prog;
     int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
+    unsigned card_inst_prog;
+    int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time;
     int u_s_top, u_s_bot;
     unsigned dummy_vao;
 } TreeRenderer;
+
+// GPU-Instanzen fuer Laub-Cards (ein geteilter Quad via gl_VertexID + per-Instanz-Daten).
+typedef struct { unsigned vao, vbo; int count; } CardInstances;
 
 int  tr_init(TreeRenderer* r);                       // 0 = ok
 void tr_upload(TreeGPU* g, const TreeMesh* m);
@@ -34,6 +39,13 @@ void tr_draw_leaf(TreeRenderer* r, const TreeGPU* g, unsigned nmap, float season
 // Blob-Normale, saisonale Faerbung, Gegenlicht-Transluzenz.
 void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,
                    const float* mvp, const float* model, const float cam[3], const float light[3]);
+
+// Instanziertes Laub: ein drawArraysInstanced-Call fuer die ganze Krone, mit Wind.
+CardInstances tr_upload_instances(const float* inst, int count);
+void tr_free_instances(CardInstances* ci);
+void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas,
+                        float season, float time, const float* mvp, const float* model,
+                        const float cam[3], const float light[3]);
 
 // Zeichnet Himmel-Gradient (fullscreen). top/bot = RGB.
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);

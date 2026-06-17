@@ -156,6 +156,31 @@ static const char* CARD_FS =
 "  col=pow(col,vec3(0.4545)); o=vec4(col,1.0);\n"
 "}\n";
 
+// Instanzierte Laub-Karte: geteilter Quad via gl_VertexID, Transform pro Instanz,
+// Wind-Auslenkung. Fragment = CARD_FS (gleiche Ein-/Ausgaben).
+static const char* CARD_INST_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 i_pos;\n"
+"layout(location=1) in vec3 i_fwd;\n"
+"layout(location=2) in vec3 i_right;\n"
+"layout(location=3) in vec2 i_size;\n"
+"layout(location=4) in float i_phase;\n"
+"uniform mat4 u_mvp; uniform mat4 u_model; uniform float u_time;\n"
+"out vec3 v_wpos; out vec3 v_nrm; out vec2 v_uv;\n"
+"const vec2 Q[6]=vec2[6](vec2(-0.5,-0.5),vec2(0.5,-0.5),vec2(0.5,0.5),\n"
+"                        vec2(-0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,0.5));\n"
+"void main(){\n"
+"  vec2 q=Q[gl_VertexID];\n"
+"  vec3 up=cross(i_fwd,i_right);\n"
+"  vec3 wp=i_pos + i_right*(q.x*i_size.x) + up*(q.y*i_size.y);\n"
+"  float sway=sin(u_time*1.6 + i_phase)*0.012*i_size.x;       // Wind\n"
+"  wp += i_right*sway + up*(sway*0.3);\n"
+"  v_wpos=(u_model*vec4(wp,1.0)).xyz;\n"
+"  v_nrm=mat3(u_model)*i_fwd;\n"
+"  v_uv=q+0.5;\n"
+"  gl_Position=u_mvp*vec4(wp,1.0);\n"
+"}\n";
+
 // ============================================================================
 static unsigned compile(unsigned type, const char* src) {
     unsigned s = glCreateShader(type);
@@ -207,8 +232,53 @@ int tr_init(TreeRenderer* r) {
     r->u_c_atlas  = glGetUniformLocation(r->card_prog, "u_atlas");
     r->u_c_season = glGetUniformLocation(r->card_prog, "u_season");
 
+    r->card_inst_prog = linkp(CARD_INST_VS, CARD_FS);
+    r->u_ci_mvp    = glGetUniformLocation(r->card_inst_prog, "u_mvp");
+    r->u_ci_model  = glGetUniformLocation(r->card_inst_prog, "u_model");
+    r->u_ci_cam    = glGetUniformLocation(r->card_inst_prog, "u_cam");
+    r->u_ci_light  = glGetUniformLocation(r->card_inst_prog, "u_light");
+    r->u_ci_atlas  = glGetUniformLocation(r->card_inst_prog, "u_atlas");
+    r->u_ci_season = glGetUniformLocation(r->card_inst_prog, "u_season");
+    r->u_ci_time   = glGetUniformLocation(r->card_inst_prog, "u_time");
+
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
+}
+
+CardInstances tr_upload_instances(const float* inst, int count){
+    CardInstances ci; ci.count=count;
+    glGenVertexArrays(1,&ci.vao); glBindVertexArray(ci.vao);
+    glGenBuffers(1,&ci.vbo); glBindBuffer(GL_ARRAY_BUFFER,ci.vbo);
+    glBufferData(GL_ARRAY_BUFFER,(long)count*12*sizeof(float),inst,GL_STATIC_DRAW);
+    int st=12*sizeof(float);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);            glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
+    glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,st,(void*)(3*4));        glEnableVertexAttribArray(1); glVertexAttribDivisor(1,1);
+    glVertexAttribPointer(2,3,GL_FLOAT,GL_FALSE,st,(void*)(6*4));        glEnableVertexAttribArray(2); glVertexAttribDivisor(2,1);
+    glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,st,(void*)(9*4));        glEnableVertexAttribArray(3); glVertexAttribDivisor(3,1);
+    glVertexAttribPointer(4,1,GL_FLOAT,GL_FALSE,st,(void*)(11*4));       glEnableVertexAttribArray(4); glVertexAttribDivisor(4,1);
+    glBindVertexArray(0);
+    return ci;
+}
+void tr_free_instances(CardInstances* ci){
+    if(ci->vao) glDeleteVertexArrays(1,&ci->vao);
+    if(ci->vbo) glDeleteBuffers(1,&ci->vbo);
+    ci->vao=ci->vbo=0; ci->count=0;
+}
+void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas,
+                        float season, float time, const float* mvp, const float* model,
+                        const float cam[3], const float light[3]){
+    if (ci->count<=0) return;
+    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glUseProgram(r->card_inst_prog);
+    glUniformMatrix4fv(r->u_ci_mvp,1,GL_FALSE,mvp);
+    glUniformMatrix4fv(r->u_ci_model,1,GL_FALSE,model);
+    glUniform3fv(r->u_ci_cam,1,cam); glUniform3fv(r->u_ci_light,1,light);
+    glUniform1f(r->u_ci_season,season); glUniform1f(r->u_ci_time,time);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
+    glUniform1i(r->u_ci_atlas,0);
+    glBindVertexArray(ci->vao);
+    glDrawArraysInstanced(GL_TRIANGLES,0,6,ci->count);
+    glBindVertexArray(0);
 }
 
 void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,

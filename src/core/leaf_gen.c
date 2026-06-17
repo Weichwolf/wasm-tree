@@ -427,3 +427,28 @@ void canopy_build(const float* lp, int npts, float card_w, float card_h,
     }
     mb_finish(&mb,out);
 }
+
+void canopy_build_instances(const float* lp, int npts, float cw, float ch,
+                            int ncards, unsigned seed, float** out_inst, int* out_count){
+    if (ncards<1) ncards=1;
+    float* a=(float*)malloc((size_t)npts*ncards*TREE_CARD_FLOATS*sizeof(float));
+    int k=0; Rng rng; rng_seed(&rng, seed?seed:1);
+    for (int i=0;i<npts;++i){
+        V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
+        V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
+        for (int c=0;c<ncards;++c){
+            V3 jit=v3(rng_pm(&rng),rng_pm(&rng)*0.4f+0.3f,rng_pm(&rng));
+            V3 f=v3norm(v3add(dir, v3scale(jit,0.6f)));
+            V3 up0 = fabsf(f.y)<0.9f ? v3(0,1,0) : v3(1,0,0);
+            V3 r=v3norm(v3cross(f,up0));
+            float roll=rng_f(&rng)*6.2831853f + c*1.5707963f;
+            r=v3rotate(r,f,roll);
+            float w=cw*(0.8f+0.5f*rng_f(&rng)), h=ch*(0.8f+0.5f*rng_f(&rng));
+            V3 ctr=v3add(pt, v3scale(f, h*0.35f));
+            float* o=&a[k*TREE_CARD_FLOATS]; k++;
+            o[0]=ctr.x;o[1]=ctr.y;o[2]=ctr.z; o[3]=f.x;o[4]=f.y;o[5]=f.z;
+            o[6]=r.x;o[7]=r.y;o[8]=r.z; o[9]=w;o[10]=h; o[11]=rng_f(&rng)*6.2831853f;
+        }
+    }
+    *out_inst=a; *out_count=k;
+}

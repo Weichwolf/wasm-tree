@@ -47,4 +47,11 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
 void canopy_build(const float* leaf_pts, int npts, float card_w, float card_h,
                   int cards_per_point, unsigned seed, TreeMesh* out);
 
+// Wie canopy_build, aber als Instanz-Daten fuer GPU-Instancing: je Karte 12 floats
+// pos(3) fwd(3) right(3) size(2=w,h) phase(1). *out_inst per malloc, *out_count=Anzahl.
+#define TREE_CARD_FLOATS 12
+void canopy_build_instances(const float* leaf_pts, int npts, float card_w, float card_h,
+                            int cards_per_point, unsigned seed,
+                            float** out_inst, int* out_count);
+
 #endif

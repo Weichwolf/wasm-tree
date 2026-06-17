@@ -458,7 +458,7 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
 
 // Baum (Rinde) + Laub-Karten-Krone in einer Ansicht.
 static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
-                            const TreeGPU* cards, unsigned card, float season,
+                            const CardInstances* cards, unsigned card, float season,
                             V3 ctr, float ext, float az_deg, const char* path, int W, int H){
     float dist=ext/0.45f, az=az_deg*0.01745f, el=0.16f;
     V3 eye=v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
@@ -469,7 +469,7 @@ static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreePara
     float st[3]={0.45f,0.62f,0.85f}, sb[3]={0.82f,0.86f,0.84f}; tr_sky(r,st,sb);
     float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
     tr_draw(r,bark,bp,mvp,model,cam,light);
-    tr_draw_cards(r,cards,card,season,mvp,model,cam,light);
+    tr_draw_cards_inst(r,cards,card,season,0.0f,mvp,model,cam,light);   // 1 instanced Draw Call
     glFinish(); save_png(path,W,H);
 }
 
@@ -487,19 +487,20 @@ static void render_canopy(TreeRenderer* r, const char* only){
         if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))) continue;
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         unsigned card=bake_leaf_card(r,&lp,base);
-        TreeMesh cm; canopy_build(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,mp.seed,&cm);
-        printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d\n",
-               base,common,m.leaf_pt_count,cm.leaf_icount/6,cm.leaf_icount/3);
+        float* inst; int ninst;
+        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,mp.seed,&inst,&ninst);
+        CardInstances cg=tr_upload_instances(inst,ninst); free(inst);
+        printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d (1 instanced Draw Call)\n",
+               base,common,m.leaf_pt_count,ninst,ninst*2);
         TreeGPU bg; memset(&bg,0,sizeof(bg)); tr_upload(&bg,&m);
-        TreeGPU cg; memset(&cg,0,sizeof(cg)); tr_upload(&cg,&cm);
         V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
         float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
         char out[340];
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,HD_W,HD_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,0.82f,ctr,ext,25.0f,out,HD_W,HD_H);
-        tr_free_gpu(&bg); tr_free_gpu(&cg); glDeleteTextures(1,&card);
-        tree_mesh_free(&m); tree_mesh_free(&cm);
+        tr_free_gpu(&bg); tr_free_instances(&cg); glDeleteTextures(1,&card);
+        tree_mesh_free(&m);
     }
     closedir(dir);
 }
