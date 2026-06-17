@@ -42,6 +42,7 @@ typedef struct {
     V3    dir, up, pos;
     float radius;
     int   order, steps, bare;
+    int   foliate;              // 0 = dieser Trieb (und tiefere Stammäste) traegt kein Laub
     float roll;
 } Tip;
 
@@ -59,7 +60,7 @@ void mg_default(MGParams* p){
     p->branch_angle=55.0f; p->branch_angle_var=12.0f;
     p->order_len=0.62f; p->order_radius=0.52f; p->wander=7.0f;
     p->leader_bias=0.18f; p->branch_up_bias=0.12f; p->conical=0.0f;
-    p->whorl_count=0; p->whorl_spacing=4; p->foliage_factor=5.5f; p->foliage_on_leader=0;
+    p->whorl_count=0; p->whorl_spacing=4; p->foliage_factor=5.5f; p->foliage_on_leader=0; p->crown_base=0.0f;
 }
 
 // Rotation-Minimizing-Frame per Doppelreflexion (Wang et al. 2008): transportiert
@@ -195,6 +196,9 @@ static void spawn_lateral(GMesh* m, Tip* t, const MGParams* p, Rng* rng, Queue* 
     float clen=p->order_len;
     if (t->order==0 && p->conical>0.0f) clen*=(1.0f - p->conical*((float)s/(float)t->steps));
     b.steps=(int)(t->steps*clen); if(b.steps<3)b.steps=3; b.bare=1;
+    // Kronenbasis: vom Stamm (Ordnung 0) abgehende Aeste unterhalb crown_base sind
+    // selbst-ausgeastet -> tragen kein Laub (Kiefer: Krone nur oben).
+    b.foliate = t->foliate && (t->order!=0 || s >= (int)(p->crown_base * t->steps));
     q_push(q,b);
 }
 
@@ -208,7 +212,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
     int K=p->trunk_sides; if(K>MAXK)K=MAXK;
     Tip trunk; trunk.K=K; trunk.dir=v3(0,1,0); trunk.up=v3(0,0,1);
     trunk.pos=v3(0,0,0); trunk.radius=p->base_radius;
-    trunk.order=0; trunk.steps=p->trunk_steps; trunk.bare=p->bare_steps; trunk.roll=0;
+    trunk.order=0; trunk.steps=p->trunk_steps; trunk.bare=p->bare_steps; trunk.roll=0; trunk.foliate=1;
     V3 N,B; frame_from(trunk.dir, trunk.up, &N,&B);
     for (int k=0;k<K;++k){
         float ang=6.2831853f*k/K;
@@ -244,7 +248,8 @@ void mg_build(const MGParams* p, TreeMesh* out){
             lastFirst = first;
             memcpy(t.ring, newring, sizeof(int)*t.K);
 
-            int foliated = (t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr);   // Nadelbaeume: auch der duenne Wipfel
+            int leader_ok = (t.order!=0) || (s >= (int)(p->crown_base * t.steps));   // Leittrieb erst ab Kronenbasis benadeln
+            int foliated = t.foliate && leader_ok && ((t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr));   // Nadelbaeume: auch der duenne Wipfel
             if (foliated && t.radius < leaf_thr){       // feinste Zweigebene: Ansatzpunkte rundum auf der Oberflaeche
                 leafroll += GOLDEN;                     // Phyllotaxis entlang des Triebs
                 emit_leaf_twigs(&lp,&nlp,&lpcap, t.pos, t.dir, t.up, t.radius, 3, leafroll, &rng);
@@ -279,12 +284,12 @@ void mg_build(const MGParams* p, TreeMesh* out){
                 Tip b = branch_from_face(&m, fi, bdir, br, p->step_len);
                 b.order = t.order + 1;
                 b.steps = (int)(t.steps * p->order_len); if (b.steps<3) b.steps=3;
-                b.bare = 1;
+                b.bare = 1; b.foliate = t.foliate;
                 q_push(&q, b);
             }
         }
         cap_ring(&m, &t, 1);                            // Spitze (spitz) schliessen
-        if (((t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr*1.7f)) && t.radius < leaf_thr*1.7f)
+        if (t.foliate && ((t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr*1.7f)) && t.radius < leaf_thr*1.7f)
             emit_leaf_twigs(&lp,&nlp,&lpcap, t.pos, t.dir, t.up, t.radius, 4, leafroll+1.1f, &rng);  // Laubbueschel an der Triebspitze
     }
 

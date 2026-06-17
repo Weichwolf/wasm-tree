@@ -36,6 +36,8 @@ typedef struct {
     float foliage_factor;  // Laub-Ansatz ab Radius < twig_radius*foliage_factor
     int   foliage_on_leader; // 1 = auch der duenne Leittrieb (Ordnung 0) traegt Laub
                              //     (Nadelbaeume: benadelter Wipfel statt nackter Spiess)
+    float crown_base;        // 0..1: Stammanteil von unten ohne belaubte Aeste
+                             //     (Kronenbasis; Kiefer hoch -> Krone nur oben)
 } MGParams;
 
 void mg_default(MGParams* p);

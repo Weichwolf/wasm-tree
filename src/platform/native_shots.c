@@ -355,6 +355,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
     mp->whorl_spacing=(int)json_num(&d,"whorl_spacing",mp->whorl_spacing);
     mp->foliage_factor=json_num(&d,"foliage_factor",mp->foliage_factor);
     mp->foliage_on_leader=(int)json_num(&d,"foliage_on_leader",mp->foliage_on_leader);
+    mp->crown_base=json_num(&d,"crown_base",mp->crown_base);
     if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
     if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
     if(lp){
