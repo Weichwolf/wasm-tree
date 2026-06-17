@@ -755,9 +755,12 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     #define FRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
     int cL0=0,cL1=0,cIM=0, nt=0;
     for(int gz=Gz-1; gz>=0; --gz) for(int gx=0; gx<Gx; ++gx){   // hinten zuerst
-        float jx=(FRND-0.5f)*0.7f, jz=(FRND-0.5f)*0.7f;
-        float tx=x0+gx*S+jx, tz=zNear - gz*S + jz;
-        float yaw=FRND*6.2831853f, sc=0.85f+FRND*0.4f;
+        // Natuerliche Streuung statt Reihen-Tunnel: versetzte Reihen + starkes
+        // Jitter + Hoehen-/Rotationsvarianz; Baeume duerfen die Mittelgasse fuellen.
+        float stagger=(gz&1)?S*0.5f:0.0f;
+        float jx=(FRND-0.5f)*1.5f, jz=(FRND-0.5f)*1.3f;
+        float tx=x0+gx*S+stagger+jx, tz=zNear - gz*S + jz;
+        float yaw=FRND*6.2831853f, sc=0.72f+FRND*0.66f;       // 0.72..1.38 Hoehenvarianz
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
         int lod = dist<8.0f?0 : dist<16.0f?1 : 2;
         tr[nt].tx=tx;tr[nt].tz=tz;tr[nt].yaw=yaw;tr[nt].sc=sc;tr[nt].lod=lod; nt++;
