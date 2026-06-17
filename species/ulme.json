@@ -8,6 +8,6 @@
   "branch_chance": 0.88, "max_order": 4, "terminal_fork": 1,
   "branch_angle": 32, "branch_angle_var": 12, "order_len": 0.66, "order_radius": 0.5,
   "wander": 9, "leader_bias": 0.07, "branch_up_bias": 0.3, "conical": 0.0,
-  "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.46, "leaf_widest": 0.52,
-  "leaf_base_fill": 0.10, "leaf_tip": 0.7, "leaf_serration": 0.5, "leaf_fold": 0.10, "leaf_curve": 0.18
+  "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.42, "leaf_widest": 0.55,
+  "leaf_base_fill": 0.12, "leaf_base_skew": 0.55, "leaf_tip": 0.8, "leaf_serration": 0.6, "leaf_fold": 0.08, "leaf_curve": 0.16
 }

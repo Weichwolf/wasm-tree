@@ -18,6 +18,7 @@ typedef struct {
     float width;          // max Halbbreite als Anteil der Laenge
     float widest;         // 0..1 Position der breitesten Stelle (Eiform/Ellipse)
     float base_fill;      // 0 spitze .. >0 geohrte/herzfoermige Basis
+    float base_skew;      // 0..1 asymmetrische Blattbasis (Ulme: eine Seite hoeher/voller)
     float tip;            // 0 rund .. 1 lang ausgezogen (zugespitzt)
     int   lobes;          // fiederlappig (Eiche); 0 = ganzrandig
     float lobe_depth;     // 0..1 Lappentiefe

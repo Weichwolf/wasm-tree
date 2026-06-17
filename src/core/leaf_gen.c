@@ -7,7 +7,7 @@
 void leaf_default(LeafParams* p){
     memset(p,0,sizeof(*p));
     p->kind=LEAF_BROAD; p->segments=28; p->length=1.0f; p->width=0.34f;
-    p->widest=0.45f; p->base_fill=0.0f; p->tip=0.5f; p->lobes=0; p->lobe_depth=0.0f;
+    p->widest=0.45f; p->base_fill=0.0f; p->base_skew=0.0f; p->tip=0.5f; p->lobes=0; p->lobe_depth=0.0f;
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f; p->leaflets=0;
     p->needle_len=0.17f; p->needle_fwd=0.64f;
@@ -301,11 +301,14 @@ static void build_blade(MeshBuilder* mb, const LeafParams* p, V3 base,
         float w = profile_w(p,t) * L;
         float z = -p->curve*L*t*t;                    // Laengskruemmung
         float fz= p->fold*w;                          // Randanhebung (Rinne)
+        // Asymmetrische Basis (Ulme): nahe der Basis eine Seite voller/hoeher.
+        float skf = p->base_skew * (1.0f-t)*(1.0f-t);
+        float wl = w*(1.0f+skf), wr = w*(1.0f-skf);
         V3 c  = v3add(base, v3add(v3scale(dir, t*L), v3(0,0,z)));
         int b3=i*3;
-        pos[b3+0]=v3add(c, v3add(v3scale(side,-w), v3(0,0,fz))); uu[b3+0]=0.0f;
+        pos[b3+0]=v3add(c, v3add(v3scale(side,-wl), v3(0,0,fz))); uu[b3+0]=0.0f;
         pos[b3+1]=c;                                              uu[b3+1]=0.5f;
-        pos[b3+2]=v3add(c, v3add(v3scale(side, w), v3(0,0,fz))); uu[b3+2]=1.0f;
+        pos[b3+2]=v3add(c, v3add(v3scale(side, wr), v3(0,0,fz))); uu[b3+2]=1.0f;
     }
     for (int i=0;i<N;++i){
         int a=i*3, d=(i+1)*3;

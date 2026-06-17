@@ -25,7 +25,7 @@
   "leader_bias": 0.12,
   "branch_up_bias": -0.14,
   "conical": 0.15,
-  "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.42, "leaf_widest": 0.40,
+  "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.44, "leaf_widest": 0.24,
   "leaf_base_fill": 0.12, "leaf_tip": 0.7, "leaf_serration": 0.5, "leaf_fold": 0.10, "leaf_curve": 0.18,
   "wind_amp": 0.022, "wind_freq": 1.9
 }

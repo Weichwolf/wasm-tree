@@ -372,6 +372,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
         lp->width        =json_num(&d,"leaf_width",lp->width);
         lp->widest       =json_num(&d,"leaf_widest",lp->widest);
         lp->base_fill    =json_num(&d,"leaf_base_fill",lp->base_fill);
+        lp->base_skew    =json_num(&d,"leaf_base_skew",lp->base_skew);
         lp->tip          =json_num(&d,"leaf_tip",lp->tip);
         lp->lobes        =(int)json_num(&d,"leaf_lobes",lp->lobes);
         lp->lobe_depth   =json_num(&d,"leaf_lobe_depth",lp->lobe_depth);
