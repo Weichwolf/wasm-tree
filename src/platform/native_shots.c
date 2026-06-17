@@ -12,7 +12,6 @@
 #include "tree/tree.h"
 #include "render/render.h"
 #include "core/vmath.h"
-#include "core/grow_sim.h"
 #include "core/mesh_grow.h"
 #include "core/leaf_gen.h"
 #include "core/json.h"
@@ -195,25 +194,10 @@ static void neutral_params(TreeParams* p) {
     // leaf_color = multiplikative Blatt-Toenung auf die Saisonfarbe; 1,1,1 = neutral.
     // Arten verschieben damit den Grundton (z.B. Koniferen tiefer/blaugruen).
     p->leaf_color[0]=1.0f; p->leaf_color[1]=1.0f; p->leaf_color[2]=1.0f;
-    p->leaf_color2[0]=1.0f;p->leaf_color2[1]=1.0f;p->leaf_color2[2]=1.0f;
     p->wind_amp=0.012f; p->wind_freq=1.6f;
 }
 
 // Zeigt mehrere Wachstumsstadien der Space-Colonization-Simulation.
-static void render_growth(TreeRenderer* r, unsigned seed) {
-    SimParams sp; sim_default_params(&sp); if (seed) sp.seed = seed;
-    TreeParams p; neutral_params(&p);
-    int stages[5] = {12, 25, 45, 80, 160};
-    char path[256];
-    for (int s = 0; s < 5; ++s) {
-        TreeMesh m; sim_grow_mesh(&sp, stages[s], &m);
-        snprintf(path, sizeof(path), "assets/shots/grow_%03d.png", stages[s]);
-        printf("[grow] %d Iterationen\n", stages[s]);
-        render_mesh(r, &m, &p, 35.0f, path);
-        tree_mesh_free(&m);
-    }
-}
-
 // Vier Wachstums-Varianten (eine Variable: der Wuchscharakter der Space-
 // Colonization) -> assets/shots/v0..v3.png fuer das 2x2-Voting.
 static void render_four(TreeRenderer* r, unsigned seed) {
@@ -720,7 +704,6 @@ int main(int argc, char** argv) {
     const char* only = argc>1 ? argv[1] : 0;
     unsigned seed = argc>2 ? (unsigned)atoi(argv[2]) : 0;
 
-    if (only && strcmp(only, "grow") == 0) { render_growth(&r, seed); return 0; }
     if (only && strcmp(only, "four") == 0) { render_four(&r, seed); return 0; }
     if (only && strcmp(only, "wire") == 0) { render_wireframe_study(seed); return 0; }
     if (only && strcmp(only, "species") == 0) { render_species(&r, argc>2?argv[2]:0); return 0; }

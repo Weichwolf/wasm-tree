@@ -1,11 +1,11 @@
 // libtree — prozedurale Baum-Generierung (SpeedTree-artig) fuer Games.
 //
-// Oeffentliche API. Der Kern ist plattformunabhaengig: Generatoren erzeugen aus
-// TreeParams ein TreeMesh (Stamm/Aeste + Blaetter). Backends (Native-Headless via
-// EGL, oder WASM/WebGL2 via SDL3) rendern das Mesh.
-//
-// Generatoren sind ein Plugin-System: jede .c in src/generators/ registriert sich
-// selbst (TREE_REGISTER_GENERATOR). Jeder Generator zielt auf eine echte Baumart.
+// Oeffentliche API. Der Kern ist plattformunabhaengig und datengetrieben: der
+// Wuchs entsteht aus MGParams (src/core/mesh_grow.h), die pro Baumart aus
+// species/*.json gefuellt werden (mg_build -> TreeMesh aus Stamm/Aesten + Laub-
+// Ansatzpunkten). TreeParams (unten) traegt nur die Render-/Shading-Werte
+// (Rinde, Blattfarbe, Wind). Backends (Native-Headless via EGL, oder WASM/WebGL2
+// via SDL3) rendern das TreeMesh.
 #ifndef TREE_H
 #define TREE_H
 
@@ -47,8 +47,7 @@ typedef struct {
     float bark_freq;            // Rindenmuster-Frequenz
     float bark_ridge;           // 0..1: vertikale Furchen vs. Schuppen
     int   bark_style;           // 0 = Furchen (Eiche/Kiefer); 1 = Birke (hell + Lentizellen)
-    float leaf_color[3];
-    float leaf_color2[3];       // Variation
+    float leaf_color[3];        // multiplikative Blatt-Toenung (1,1,1 = neutral)
     float wind_amp;             // Wind-Auslenkung der Laubkarten (0 = still)
     float wind_freq;            // Wind-Frequenz
 } TreeParams;
