@@ -59,7 +59,7 @@ void mg_default(MGParams* p){
     p->branch_angle=55.0f; p->branch_angle_var=12.0f;
     p->order_len=0.62f; p->order_radius=0.52f; p->wander=7.0f;
     p->leader_bias=0.18f; p->branch_up_bias=0.12f; p->conical=0.0f;
-    p->whorl_count=0; p->whorl_spacing=4;
+    p->whorl_count=0; p->whorl_spacing=4; p->foliage_factor=5.5f;
 }
 
 // Rotation-Minimizing-Frame per Doppelreflexion (Wang et al. 2008): transportiert
@@ -184,7 +184,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
     GMesh m; memset(&m,0,sizeof(m));
     Rng rng; rng_seed(&rng, p->seed);
     float* lp=NULL; int nlp=0, lpcap=0;          // Blatt-Ansatzpunkte
-    float leaf_thr = p->twig_radius*5.5f;        // Blaetter auf duennen Trieben (dichter)
+    float leaf_thr = p->twig_radius * p->foliage_factor;  // Blaetter auf duennen Trieben
 
     // --- Samen: Basisring + Bodenkappe ---
     int K=p->trunk_sides; if(K>MAXK)K=MAXK;
@@ -225,7 +225,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
             lastFirst = first;
             memcpy(t.ring, newring, sizeof(int)*t.K);
 
-            if (t.radius < leaf_thr) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub am duennen Trieb
+            if (t.order>=1 && t.radius < leaf_thr) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub am duennen Seitentrieb (nicht am Stamm)
 
             if (t.bare>0){ t.bare--; }
             else if (t.order < p->max_order && m.nv < 220000){
@@ -261,7 +261,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
             }
         }
         cap_ring(&m, &t, 1);                            // Spitze (spitz) schliessen
-        if (t.radius < leaf_thr*1.7f) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub an der Spitze
+        if (t.order>=1 && t.radius < leaf_thr*1.7f) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub an der Spitze (nicht am Stamm)
     }
 
     // --- Export: triangulieren, Normalen, TreeMesh ---

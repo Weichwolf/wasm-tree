@@ -11,7 +11,7 @@ void leaf_default(LeafParams* p){
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
-    p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3;
+    p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3; p->card_budget=4200;
 }
 
 static float profile_w(const LeafParams* p, float t);   // weiter unten definiert
@@ -435,9 +435,9 @@ void canopy_build(const float* lp, int npts, float card_w, float card_h,
 }
 
 void canopy_build_instances(const float* lp, int npts, float cw, float ch,
-                            int ncards, unsigned seed, float** out_inst, int* out_count){
-    if (ncards<1) ncards=1;
-    int maxcards=4200, stride=1;               // Budget je Baum (LOD0)
+                            int ncards, int maxcards, unsigned seed, float** out_inst, int* out_count){
+    if (ncards<1) ncards=1; if (maxcards<64) maxcards=64;
+    int stride=1;                              // Budget je Baum (LOD0)
     if (npts*ncards > maxcards) stride = (npts*ncards + maxcards-1)/maxcards;
     float* a=(float*)malloc((size_t)npts*ncards*TREE_CARD_FLOATS*sizeof(float));
     int k=0; Rng rng; rng_seed(&rng, seed?seed:1);

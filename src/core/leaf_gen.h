@@ -32,6 +32,7 @@ typedef struct {
     // Krone (Leaf-Cards), relativ zur normalisierten Baumhoehe (=1)
     float card_w, card_h; // Kartengroesse
     int   cards_per_point;// Karten je Blatt-Ansatzpunkt
+    int   card_budget;    // LOD0-Obergrenze Karten/Baum
 } LeafParams;
 
 void leaf_default(LeafParams* p);
@@ -51,7 +52,7 @@ void canopy_build(const float* leaf_pts, int npts, float card_w, float card_h,
 // pos(3) fwd(3) right(3) size(2=w,h) phase(1). *out_inst per malloc, *out_count=Anzahl.
 #define TREE_CARD_FLOATS 12
 void canopy_build_instances(const float* leaf_pts, int npts, float card_w, float card_h,
-                            int cards_per_point, unsigned seed,
+                            int cards_per_point, int card_budget, unsigned seed,
                             float** out_inst, int* out_count);
 
 #endif

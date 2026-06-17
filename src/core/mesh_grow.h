@@ -33,6 +33,7 @@ typedef struct {
     float conical;         // 0..1: obere Aeste kuerzer -> Kegelkrone (Nadelbaeume)
     int   whorl_count;     // 0 = spiralig/wechselstaendig; >0 = N Aeste je Quirl (Nadelbaeume)
     int   whorl_spacing;   // Stammschritte zwischen zwei Astquirlen
+    float foliage_factor;  // Laub-Ansatz ab Radius < twig_radius*foliage_factor
 } MGParams;
 
 void mg_default(MGParams* p);

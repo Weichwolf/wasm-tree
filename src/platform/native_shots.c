@@ -351,6 +351,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp,
     mp->conical     =json_num(&d,"conical",mp->conical);
     mp->whorl_count =(int)json_num(&d,"whorl_count",mp->whorl_count);
     mp->whorl_spacing=(int)json_num(&d,"whorl_spacing",mp->whorl_spacing);
+    mp->foliage_factor=json_num(&d,"foliage_factor",mp->foliage_factor);
     if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
     if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
     if(lp){
@@ -374,6 +375,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp,
         lp->card_w       =json_num(&d,"leaf_card_w",lp->card_w);
         lp->card_h       =json_num(&d,"leaf_card_h",lp->card_h);
         lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);
+        lp->card_budget  =(int)json_num(&d,"leaf_card_budget",lp->card_budget);
     }
     return 0;
 }
@@ -560,7 +562,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         unsigned card=bake_leaf_card(r,&lp,base);
         float* inst; int ninst;
-        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,mp.seed,&inst,&ninst);
+        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,mp.seed,&inst,&ninst);
         CardInstances cg=tr_upload_instances(inst,ninst); free(inst);
         printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d (1 instanced Draw Call)\n",
                base,common,m.leaf_pt_count,ninst,ninst*2);
@@ -580,7 +582,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
             V3 eye=v3add(ctr,v3(cosf(el)*sinf(az)*dist,sinf(el)*dist,cosf(el)*cosf(az)*dist));
             float proj[16],view[16],mvp[16]; m4_perspective(proj,0.7f,(float)HD_W/HD_H,0.05f,dist*4.0f);
             m4_lookat(view,eye,ctr,v3(0,1,0)); m4_mul(mvp,proj,view);
-            V3 vd=v3norm(v3sub(eye,ctr)); V3 camR=v3norm(v3cross(vd,v3(0,1,0)));
+            V3 vd=v3norm(v3sub(eye,ctr)); V3 camR=v3norm(v3cross(v3(0,1,0),vd));  // = Bake-Kamera-Rechts (sonst gespiegelt)
             float center[3]={ctr.x,ctr.y,ctr.z}, size[2]={ext*2.04f,ext*2.04f};
             float viewd[3]={vd.x,vd.y,vd.z}, cR[3]={camR.x,camR.y,camR.z}, cU[3]={0,1,0};
             glViewport(0,0,HD_W,HD_H); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
