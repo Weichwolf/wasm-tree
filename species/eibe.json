@@ -1,5 +1,5 @@
 {
-  "bark_r":0.46,"bark_g":0.29,"bark_b":0.23,"bark_dark":0.52,"bark_freq":4.5,"bark_ridge":0.42,
+  "bark_r":0.30,"bark_g":0.22,"bark_b":0.18,"bark_dark":0.55,"bark_freq":4.5,"bark_ridge":0.42,
   "name": "eibe", "botanical": "Taxus baccata", "common": "Eibe / Yew",
   "habit": "dichte breit-kegelfoermige bis rundliche Krone, kurzer Stamm, dicht verzweigt",
   "height_m": 14, "spread_m": 10,
