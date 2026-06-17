@@ -223,11 +223,16 @@ GLSL_SEASONCOL
 "  float g=dot(t.rgb,vec3(0.333));               // Luminanz = Aderdetail\n"
 "  vec3 N=normalize(v_nrm); vec3 V=normalize(u_cam-v_wpos); if(dot(N,V)<0.0)N=-N;\n"
 "  vec3 L=normalize(u_light);\n"
-"  float diff=max(dot(N,L),0.0), trans=pow(max(dot(-V,L),0.0),3.0);\n"
 "  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
 "  float sv=clamp(u_season + (var-0.5)*0.15, 0.0, 1.0);   // Saison pro Blatt leicht streuen\n"
 "  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint;\n"
-"  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
+"  // Blattmaterial: weiches Wrap-Diffus, hemisphaerisches Ambient (Himmel oben),\n"
+"  // warm-gruene Gegenlicht-Transluzenz, dezenter Glanz.\n"
+"  float wrap=max(dot(N,L)*0.6+0.4, 0.0);\n"
+"  float back=pow(max(-dot(V,L),0.0),2.5);                 // Licht durchs Blatt\n"
+"  vec3 amb=mix(vec3(0.17,0.20,0.15), vec3(0.34,0.42,0.42), N.y*0.5+0.5);\n"
+"  float spec=pow(max(dot(normalize(L+V),N),0.0),20.0)*0.10;\n"
+"  vec3 col=base*(amb + wrap*0.85) + base*vec3(1.05,1.2,0.65)*back*0.7 + vec3(spec);\n"
 "  col=pow(col,vec3(0.4545)); o=vec4(col,t.a);   // Alpha -> Alpha-to-Coverage (MSAA-Kanten)\n"
 "}\n";
 
