@@ -672,9 +672,11 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     float* impinst=malloc((size_t)(cIM?cIM:1)*5*sizeof(float));
     float* big0=malloc((size_t)(cL0?cL0:1)*n0*12*sizeof(float));   // alle LOD0-Karten
     float* big1=malloc((size_t)(cL1?cL1:1)*n1*12*sizeof(float));   // alle LOD1-Karten
+    float* shadows=malloc((size_t)total*3*sizeof(float));    // Boden-Schatten je Baum
     int b0=0,b1c=0,im=0,dn0=0,dn1=0;
     for(int i=0;i<nt;++i){
         float tx=tr[i].tx,tz=tr[i].tz,yaw=tr[i].yaw,sc=tr[i].sc;
+        float* sh=&shadows[i*3]; sh[0]=tx; sh[1]=tz; sh[2]=sc*ext*0.95f;
         if(tr[i].lod==0){ float* o=&bark0[b0*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc; b0++;
                           append_cards(big0,&dn0,in0,n0,tx,tz,yaw,sc); }
         else if(tr[i].lod==1){ float* o=&bark1[b1c*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc; b1c++;
@@ -682,13 +684,14 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
         else { float* o=&impinst[im*5]; o[0]=tx+sc*ctr.x;o[1]=sc*ctr.y;o[2]=tz+sc*ctr.z;
                o[3]=sc*ext*2.04f;o[4]=sc*ext*2.04f; im++; }
     }
+    tr_draw_shadows_batch(r,shadows,nt,vp);                   // Boden-Schatten (1 Draw, nach Boden)
     float I[16]; m4_identity(I);                              // Karten sind bereits welt-transformiert
     tr_draw_bark_batch(r,&bg,&bp,bark0,cL0,vp,cam,light);     // LOD0-Rinde: 1 Draw
     { CardInstances b=tr_upload_instances(big0,dn0); tr_draw_cards_inst(r,&b,card,summer_s,0.0f,bp.leaf_color,vp,I,cam,light); tr_free_instances(&b); } // LOD0-Kronen: 1 Draw
     tr_draw_bark_batch(r,&bg,&bp,bark1,cL1,vp,cam,light);     // LOD1-Rinde: 1 Draw
     { CardInstances b=tr_upload_instances(big1,dn1); tr_draw_cards_inst(r,&b,card,summer_s,0.0f,bp.leaf_color,vp,I,cam,light); tr_free_instances(&b); } // LOD1-Kronen: 1 Draw
     tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);      // alle Impostoren: 1 Draw
-    free(tr); free(impinst); free(bark0); free(bark1); free(big0); free(big1); free(in0); free(in1);
+    free(tr); free(impinst); free(bark0); free(bark1); free(big0); free(big1); free(in0); free(in1); free(shadows);
     glFinish();
     snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
     save_png(path,W,H);

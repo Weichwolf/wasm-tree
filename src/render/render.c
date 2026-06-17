@@ -45,6 +45,22 @@ static const char* GROUND_FS =
 "  o=vec4(col,1.0);\n"
 "}\n";
 
+// Boden-Schlagschatten: dunkle, weiche Scheibe je Baum (instanziert) erdet die
+// Baeume. Per Instanz [x,z,radius]; flach auf y=0.02.
+static const char* SHADOW_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 i_xzr;\n"   // x, z, radius
+"uniform mat4 u_vp;\n"
+"out vec2 v_uv;\n"
+"const vec2 Q[6]=vec2[6](vec2(-1.,-1.),vec2(1.,-1.),vec2(1.,1.),vec2(-1.,-1.),vec2(1.,1.),vec2(-1.,1.));\n"
+"void main(){ vec2 q=Q[gl_VertexID];\n"
+"  vec3 w=vec3(i_xzr.x + q.x*i_xzr.z, 0.02, i_xzr.y + q.y*i_xzr.z);\n"
+"  v_uv=q; gl_Position=u_vp*vec4(w,1.0); }\n";
+static const char* SHADOW_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec2 v_uv; out vec4 o;\n"
+"void main(){ float d=length(v_uv); float a=smoothstep(1.0,0.25,d)*0.34; o=vec4(0.0,0.0,0.0,a); }\n";
+
 // --- Rinde ---
 static const char* BARK_VS =
 "#version 300 es\n"
@@ -352,6 +368,9 @@ int tr_init(TreeRenderer* r) {
     r->u_gr_cam = glGetUniformLocation(r->ground_prog, "u_cam");
     r->u_gr_sky = glGetUniformLocation(r->ground_prog, "u_sky");
 
+    r->shadow_prog = linkp(SHADOW_VS, SHADOW_FS);
+    r->u_sh_vp = glGetUniformLocation(r->shadow_prog, "u_vp");
+
     r->bark_prog = linkp(BARK_VS, BARK_FS);
     r->u_b_mvp   = glGetUniformLocation(r->bark_prog, "u_mvp");
     r->u_b_model = glGetUniformLocation(r->bark_prog, "u_model");
@@ -594,6 +613,23 @@ void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]) {
 }
 
 void tr_set_wind(TreeRenderer* r, float amp, float freq){ r->wind_amp=amp; r->wind_freq=freq; }
+
+// Boden-Schlagschatten: inst = je Baum [x,z,radius] (3 floats), ein instanced Draw.
+void tr_draw_shadows_batch(TreeRenderer* r, const float* inst, int count, const float* vp){
+    if (count<=0) return;
+    unsigned vao,vbo; glGenVertexArrays(1,&vao); glBindVertexArray(vao);
+    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
+    glBufferData(GL_ARRAY_BUFFER,(long)count*3*sizeof(float),inst,GL_STATIC_DRAW);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,3*sizeof(float),(void*)0);
+    glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);                      // Schatten schreiben keine Tiefe
+    glUseProgram(r->shadow_prog);
+    glUniformMatrix4fv(r->u_sh_vp,1,GL_FALSE,vp);
+    glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
+    glDepthMask(GL_TRUE); glDisable(GL_BLEND);
+    glBindVertexArray(0); glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
+}
 
 void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]) {
     glUseProgram(r->ground_prog);
