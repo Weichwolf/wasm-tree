@@ -1,5 +1,5 @@
 {
-  "bark_r":0.56,"bark_g":0.33,"bark_b":0.18,"bark_dark":0.48,"bark_freq":4.5,"bark_ridge":0.55,
+  "bark_r":0.74,"bark_g":0.42,"bark_b":0.20,"bark_dark":0.55,"bark_freq":4.5,"bark_ridge":0.5,"bark_style":2,
   "name": "kiefer", "botanical": "Pinus sylvestris", "common": "Waldkiefer / Scots pine",
   "habit": "hoher astfreier Stamm, lockere schirmfoermige Krone nur oben, oranger Stamm",
   "height_m": 30, "spread_m": 9,
