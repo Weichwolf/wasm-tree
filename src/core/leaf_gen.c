@@ -431,9 +431,11 @@ void canopy_build(const float* lp, int npts, float card_w, float card_h,
 void canopy_build_instances(const float* lp, int npts, float cw, float ch,
                             int ncards, unsigned seed, float** out_inst, int* out_count){
     if (ncards<1) ncards=1;
+    int maxcards=4200, stride=1;               // Budget je Baum (LOD0)
+    if (npts*ncards > maxcards) stride = (npts*ncards + maxcards-1)/maxcards;
     float* a=(float*)malloc((size_t)npts*ncards*TREE_CARD_FLOATS*sizeof(float));
     int k=0; Rng rng; rng_seed(&rng, seed?seed:1);
-    for (int i=0;i<npts;++i){
+    for (int i=0;i<npts;i+=stride){
         V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
         V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
         for (int c=0;c<ncards;++c){

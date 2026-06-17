@@ -323,6 +323,8 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp,
     mp->leader_bias =json_num(&d,"leader_bias",mp->leader_bias);
     mp->branch_up_bias=json_num(&d,"branch_up_bias",mp->branch_up_bias);
     mp->conical     =json_num(&d,"conical",mp->conical);
+    mp->whorl_count =(int)json_num(&d,"whorl_count",mp->whorl_count);
+    mp->whorl_spacing=(int)json_num(&d,"whorl_spacing",mp->whorl_spacing);
     if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
     if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
     if(lp){

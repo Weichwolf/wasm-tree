@@ -31,6 +31,8 @@ typedef struct {
     float leader_bias;     // Aufwaerts-Tendenz des Stamms (Leittrieb-Geradheit)
     float branch_up_bias;  // Aufwaerts/abwaerts-Tendenz der Aeste (negativ = haengend)
     float conical;         // 0..1: obere Aeste kuerzer -> Kegelkrone (Nadelbaeume)
+    int   whorl_count;     // 0 = spiralig/wechselstaendig; >0 = N Aeste je Quirl (Nadelbaeume)
+    int   whorl_spacing;   // Stammschritte zwischen zwei Astquirlen
 } MGParams;
 
 void mg_default(MGParams* p);
