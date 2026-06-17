@@ -6,7 +6,10 @@
 #define TREE_LEAF_GEN_H
 #include "tree/tree.h"
 
-typedef enum { LEAF_BROAD=0, LEAF_NEEDLE=1, LEAF_PALMATE=2 } LeafKind;
+typedef enum { LEAF_BROAD=0, LEAF_NEEDLE=1, LEAF_PALMATE=2,
+               LEAF_PINNATE=3,           // gefiedert (Esche, Eberesche): Blaettchen an Rachis
+               LEAF_PALMATE_COMPOUND=4   // handfoermig gefingert (Rosskastanie)
+             } LeafKind;
 
 typedef struct {
     int   kind;           // LeafKind
@@ -21,6 +24,7 @@ typedef struct {
     float serration;      // 0..1 Saegezahn am Rand
     float fold;           // V-Faltung entlang der Mittelrippe
     float curve;          // Laengskruemmung
+    int   leaflets;       // Anzahl Fiederpaare (PINNATE) bzw. Finger (PALMATE_COMPOUND)
     int   palmate_lobes;  // bei LEAF_PALMATE (Ahorn)
     float palmate_spread; // Grad: halber Faecherwinkel
     float needle_width;   // Halbbreite der Nadel (Anteil der Laenge)

@@ -360,7 +360,12 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
     if(lp){
         leaf_default(lp);
         const char* k=json_str(&d,"leaf_kind","broad");
-        lp->kind = !strcmp(k,"needle")?LEAF_NEEDLE : !strcmp(k,"palmate")?LEAF_PALMATE : LEAF_BROAD;
+        lp->kind = !strcmp(k,"needle")?LEAF_NEEDLE
+                 : !strcmp(k,"palmate")?LEAF_PALMATE
+                 : !strcmp(k,"pinnate")?LEAF_PINNATE
+                 : !strcmp(k,"palmate_compound")?LEAF_PALMATE_COMPOUND
+                 : LEAF_BROAD;
+        lp->leaflets     =(int)json_num(&d,"leaf_leaflets",lp->leaflets);
         lp->segments     =(int)json_num(&d,"leaf_segments",lp->segments);
         lp->length       =json_num(&d,"leaf_length",lp->length);
         lp->width        =json_num(&d,"leaf_width",lp->width);

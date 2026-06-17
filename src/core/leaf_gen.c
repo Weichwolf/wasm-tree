@@ -9,7 +9,7 @@ void leaf_default(LeafParams* p){
     p->kind=LEAF_BROAD; p->segments=28; p->length=1.0f; p->width=0.34f;
     p->widest=0.45f; p->base_fill=0.0f; p->tip=0.5f; p->lobes=0; p->lobe_depth=0.0f;
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
-    p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f;
+    p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f; p->leaflets=0;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
     p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3; p->card_budget=4200;
 }
@@ -419,11 +419,43 @@ static void build_needle_shoot(MeshBuilder* mb, const LeafParams* p){
     }
 }
 
+// Gefiedertes Blatt (Esche, Eberesche): duenne Rachis, Blaettchen paarweise +
+// Endblaettchen. Jedes Blaettchen ist eine kleine Spreite (build_blade).
+static void build_compound_pinnate(MeshBuilder* mb, const LeafParams* p){
+    int pairs=p->leaflets>0?p->leaflets:5;
+    float L=p->length, rw=L*0.006f;
+    // Rachis als duenner Streifen 0..0.95L
+    unsigned r0=mb_lvert(mb,v3(-rw,0,0),v3(0,0,1),0.48f,0), r1=mb_lvert(mb,v3(rw,0,0),v3(0,0,1),0.52f,0);
+    unsigned r2=mb_lvert(mb,v3(rw,L*0.95f,0),v3(0,0,1),0.52f,1), r3=mb_lvert(mb,v3(-rw,L*0.95f,0),v3(0,0,1),0.48f,1);
+    mb_ltri(mb,r0,r1,r2); mb_ltri(mb,r0,r2,r3);
+    float ls=0.34f, ang=1.02f;                       // Blaettchen-Laengenanteil + Abspreizung
+    for (int i=0;i<pairs;++i){
+        float t=0.14f + 0.78f*(pairs>1?(float)i/(pairs-1):0.5f);
+        V3 base=v3(0,t*L,0);
+        build_blade(mb,p,base, ang, ls);
+        build_blade(mb,p,base,-ang, ls);
+    }
+    build_blade(mb,p,v3(0,L*0.93f,0), 0.0f, ls);     // Endblaettchen
+}
+
+// Handfoermig gefingertes Blatt (Rosskastanie): Blaettchen strahlen aus einem Punkt.
+static void build_compound_palmate(MeshBuilder* mb, const LeafParams* p){
+    int n=p->leaflets>0?p->leaflets:5;
+    float spread=(p->palmate_spread>0?p->palmate_spread:80.0f)*0.01745f;
+    for (int i=0;i<n;++i){
+        float t=(n>1)?(float)i/(n-1):0.5f, ang=-spread+2.0f*spread*t;
+        float ls=0.62f + 0.38f*(1.0f-fabsf(2.0f*t-1.0f));  // mittlere Finger laenger
+        build_blade(mb,p,v3(0,0,0),ang,ls);
+    }
+}
+
 void leaf_build(const LeafParams* p, TreeMesh* out){
     MeshBuilder mb; mb_init(&mb);
-    if      (p->kind==LEAF_PALMATE) build_palmate(&mb,p);
-    else if (p->kind==LEAF_NEEDLE)  build_needle_shoot(&mb,p);
-    else                            build_blade(&mb,p,v3(0,0,0),0.0f,1.0f);
+    if      (p->kind==LEAF_PALMATE)          build_palmate(&mb,p);
+    else if (p->kind==LEAF_PINNATE)          build_compound_pinnate(&mb,p);
+    else if (p->kind==LEAF_PALMATE_COMPOUND) build_compound_palmate(&mb,p);
+    else if (p->kind==LEAF_NEEDLE)           build_needle_shoot(&mb,p);
+    else                                     build_blade(&mb,p,v3(0,0,0),0.0f,1.0f);
     mb_finish(&mb,out);
 }
 
