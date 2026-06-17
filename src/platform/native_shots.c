@@ -619,6 +619,92 @@ static void render_canopy(TreeRenderer* r, const char* only){
     closedir(dir);
 }
 
+// Modellmatrix (spaltenweise): RotationY(yaw) * Scale(sc) * Translation(tx,ty,tz).
+static void model_trs(float* m, float tx, float ty, float tz, float yaw, float sc){
+    float c=cosf(yaw)*sc, s=sinf(yaw)*sc;
+    m[0]=c; m[1]=0;  m[2]=-s; m[3]=0;
+    m[4]=0; m[5]=sc; m[6]=0;  m[7]=0;
+    m[8]=s; m[9]=0;  m[10]=c; m[11]=0;
+    m[12]=tx; m[13]=ty; m[14]=tz; m[15]=1;
+}
+
+// Wald-Demo: viele Baeume mit distanzbasierter LOD-Auswahl auf einer Bodenebene.
+// Nah = Rinde + volle Karten (LOD0); mittel = reduzierte Karten (LOD1);
+// fern = Octahedral-Impostor (1 Billboard). Beweist, dass die LOD-Kette skaliert.
+static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
+    const char* sp = species?species:"eiche";
+    char path[320]; snprintf(path,sizeof(path),"species/%s.json",sp);
+    MGParams mp; LeafParams lp; TreeParams bp; char common[96],botan[96];
+    if(species_load(path,&mp,&lp,&bp,common,sizeof(common),botan,sizeof(botan))){ printf("forest: %s nicht gefunden\n",sp); return; }
+    if(seed) mp.seed=seed;
+    TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
+    TreeGPU bg; memset(&bg,0,sizeof(bg)); tr_upload(&bg,&m);
+    unsigned card=bake_leaf_card(r,&lp,sp);
+
+    float* in0; int n0; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&in0,&n0);
+    int b1=lp.card_budget/3; if(b1<64)b1=64;
+    float* in1; int n1; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w*1.6f,lp.card_h*1.6f,1,b1,lp.kind,mp.seed,&in1,&n1);
+    CardInstances cg0=tr_upload_instances(in0,n0); free(in0);
+    CardInstances cg1=tr_upload_instances(in1,n1); free(in1);
+
+    V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
+    float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
+    int N=8, cell=256;
+    unsigned imp=bake_impostor(r,&bg,&bp,&cg0,card,SEASON_SUMMER,ctr,ext,N,cell,sp);
+
+    int W=HD_W,H=HD_H;
+    glBindFramebuffer(GL_FRAMEBUFFER,g_main_fbo);
+    glViewport(0,0,W,H); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float st[3]={0.46f,0.63f,0.86f}, sb[3]={0.80f,0.86f,0.88f}; tr_sky(r,st,sb);
+
+    int Gx=11, Gz=14; float S=1.7f;
+    float x0=-(Gx-1)*0.5f*S, zNear=2.0f;
+    V3 eye=v3(1.0f,1.15f,zNear+3.2f), look=v3(0.0f,0.85f,zNear-Gz*S*0.5f);
+    float proj[16],view[16],vp[16];
+    m4_perspective(proj,0.82f,(float)W/H,0.05f,300.0f);
+    m4_lookat(view,eye,look,v3(0,1,0)); m4_mul(vp,proj,view);
+    float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.45f,0.85f,0.4f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_ground(r,vp,cam,sb);
+
+    unsigned rs = seed?seed:1234u;
+    #define FRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
+    int cL0=0,cL1=0,cIM=0;
+    for(int gz=Gz-1; gz>=0; --gz){               // hinten zuerst
+      for(int gx=0; gx<Gx; ++gx){
+        float jx=(FRND-0.5f)*0.7f, jz=(FRND-0.5f)*0.7f;
+        float tx=x0+gx*S+jx, tz=zNear - gz*S + jz;
+        float yaw=FRND*6.2831853f, sc=0.85f+FRND*0.4f;
+        float model[16]; model_trs(model,tx,0.0f,tz,yaw,sc);
+        float worldMvp[16]; m4_mul(worldMvp,vp,model);
+        float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
+        if(dist<8.0f){
+            tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
+            tr_draw_cards_inst(r,&cg0,card,SEASON_SUMMER,0.0f,worldMvp,model,cam,light); cL0++;
+        } else if(dist<16.0f){
+            tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
+            tr_draw_cards_inst(r,&cg1,card,SEASON_SUMMER,0.0f,worldMvp,model,cam,light); cL1++;
+        } else {
+            V3 wc=v3(tx+sc*ctr.x, sc*ctr.y, tz+sc*ctr.z);
+            float center[3]={wc.x,wc.y,wc.z}, size[2]={sc*ext*2.04f,sc*ext*2.04f};
+            V3 vd=v3norm(v3sub(eye,wc)); V3 cr=v3norm(v3cross(v3(0,1,0),vd));
+            float viewd[3]={vd.x,vd.y,vd.z}, cR[3]={cr.x,cr.y,cr.z}, cU[3]={0,1,0};
+            tr_draw_impostor(r,imp,N,center,size,viewd,vp,cR,cU); cIM++;
+        }
+      }
+    }
+    #undef FRND
+    glFinish();
+    snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
+    save_png(path,W,H);
+    int dc=cL0*2+cL1*2+cIM;
+    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
+           sp,Gx*Gz,cL0,cL1,cIM,dc,n0,n1);
+    printf("  -> %s\n",path);
+
+    glDeleteTextures(1,&imp); glDeleteTextures(1,&card);
+    tr_free_gpu(&bg); tr_free_instances(&cg0); tr_free_instances(&cg1); tree_mesh_free(&m);
+}
+
 int main(int argc, char** argv) {
     if (egl_up()) return 1;
     printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
@@ -634,6 +720,7 @@ int main(int argc, char** argv) {
     if (only && strcmp(only, "wire") == 0) { render_wireframe_study(seed); return 0; }
     if (only && strcmp(only, "species") == 0) { render_species(&r, argc>2?argv[2]:0); return 0; }
     if (only && strcmp(only, "canopy") == 0) { render_canopy(&r, argc>2?argv[2]:0); return 0; }
+    if (only && strcmp(only, "forest") == 0) { render_forest(&r, argc>2?argv[2]:0, argc>3?(unsigned)atoi(argv[3]):0); return 0; }
 
     printf("Generatoren: %d\n", tree_generator_count());
     char path[256];

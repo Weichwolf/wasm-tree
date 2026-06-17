@@ -10,7 +10,8 @@ typedef struct {
 } TreeGPU;
 
 typedef struct {
-    unsigned bark_prog, leaf_prog, sky_prog;
+    unsigned bark_prog, leaf_prog, sky_prog, ground_prog;
+    int u_gr_mvp, u_gr_cam, u_gr_sky;
     int u_b_mvp, u_b_model, u_b_cam, u_b_light;
     int u_b_col, u_b_col2, u_b_freq, u_b_ridge, u_b_style;
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
@@ -56,6 +57,7 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
 
 // Zeichnet Himmel-Gradient (fullscreen). top/bot = RGB.
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);
+void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]);
 
 // Zeichnet Stamm+Aeste und Blaetter. mvp/model column-major (16), cam/light vec3.
 void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,

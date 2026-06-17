@@ -16,6 +16,35 @@ static const char* SKY_FS =
 "in vec2 uv;out vec4 o;uniform vec3 top;uniform vec3 bot;\n"
 "void main(){float t=pow(clamp(uv.y,0.,1.),0.8);o=vec4(mix(bot,top,t),1.);}\n";
 
+// --- Boden (grosse Ebene y=0, prozedurales Gras, Distanz-Fog -> Horizont) ---
+static const char* GROUND_VS =
+"#version 300 es\n"
+"uniform mat4 u_mvp;\n"
+"out vec3 v_wpos;\n"
+"void main(){\n"
+"  float x=((gl_VertexID&1)==1)?1.0:-1.0;\n"
+"  float z=((gl_VertexID&2)==2)?1.0:-1.0;\n"
+"  vec3 w=vec3(x,0.0,z)*80.0;\n"
+"  v_wpos=w; gl_Position=u_mvp*vec4(w,1.0);\n"
+"}\n";
+static const char* GROUND_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec3 v_wpos; out vec4 o;\n"
+"uniform vec3 u_cam; uniform vec3 u_sky;\n"
+"float h(vec2 p){return fract(sin(dot(p,vec2(12.9,78.2)))*43758.5);}\n"
+"float vn(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);\n"
+"  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}\n"
+"void main(){\n"
+"  vec2 g=v_wpos.xz;\n"
+"  float n=vn(g*1.3)*0.6+vn(g*6.0)*0.4;\n"
+"  vec3 grass=mix(vec3(0.13,0.22,0.09), vec3(0.27,0.37,0.14), n);\n"
+"  float d=length(u_cam.xz-g);\n"
+"  float fog=clamp((d-22.0)/45.0,0.0,1.0);\n"
+"  vec3 col=mix(grass,u_sky,fog);\n"
+"  col=pow(col,vec3(0.4545));\n"
+"  o=vec4(col,1.0);\n"
+"}\n";
+
 // --- Rinde ---
 static const char* BARK_VS =
 "#version 300 es\n"
@@ -247,6 +276,11 @@ int tr_init(TreeRenderer* r) {
     r->u_s_top = glGetUniformLocation(r->sky_prog, "top");
     r->u_s_bot = glGetUniformLocation(r->sky_prog, "bot");
 
+    r->ground_prog = linkp(GROUND_VS, GROUND_FS);
+    r->u_gr_mvp = glGetUniformLocation(r->ground_prog, "u_mvp");
+    r->u_gr_cam = glGetUniformLocation(r->ground_prog, "u_cam");
+    r->u_gr_sky = glGetUniformLocation(r->ground_prog, "u_sky");
+
     r->bark_prog = linkp(BARK_VS, BARK_FS);
     r->u_b_mvp   = glGetUniformLocation(r->bark_prog, "u_mvp");
     r->u_b_model = glGetUniformLocation(r->bark_prog, "u_model");
@@ -435,6 +469,14 @@ void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]) {
     glBindVertexArray(r->dummy_vao);
     glDrawArrays(GL_TRIANGLES,0,3);
     glEnable(GL_DEPTH_TEST);
+}
+
+void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]) {
+    glUseProgram(r->ground_prog);
+    glUniformMatrix4fv(r->u_gr_mvp,1,GL_FALSE,mvp);
+    glUniform3fv(r->u_gr_cam,1,cam); glUniform3fv(r->u_gr_sky,1,sky);
+    glBindVertexArray(r->dummy_vao);
+    glDrawArrays(GL_TRIANGLE_STRIP,0,4);
 }
 
 void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
