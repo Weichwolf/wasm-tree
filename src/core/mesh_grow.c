@@ -162,6 +162,24 @@ static void push_lp(float** a, int* n, int* cap, V3 p, V3 d){
     o[0]=p.x;o[1]=p.y;o[2]=p.z; o[3]=d.x;o[4]=d.y;o[5]=d.z;
 }
 
+// Blatt-/Nadel-Ansatz-Stufe: die feinste "Zweigebene". Erzeugt KEINE Geometrie,
+// sondern verteilt rund um den Trieb (Umfang) Ansatzpunkte AUF DER TRIEBOBERFLAECHE
+// mit auswaerts gerichtetem Stiel-Vektor (radial + etwas vorwaerts). So sitzt jedes
+// Blatt/jeder Nadeltrieb garantiert am Zweig und waechst nach aussen (wie SpeedTrees
+// Leaf-Generator an der Spine). roll = laufender Azimut fuer Phyllotaxis.
+static void emit_leaf_twigs(float** a, int* n, int* cap, V3 pos, V3 dir, V3 up,
+                            float radius, int count, float roll, Rng* rng){
+    V3 N,B; frame_from(dir, up, &N,&B);
+    if (count<1) count=1;
+    for (int i=0;i<count;++i){
+        float az = roll + 6.2831853f*((float)i/count) + rng_pm(rng)*0.30f;
+        V3 radial = v3add(v3scale(N,cosf(az)), v3scale(B,sinf(az)));   // senkrecht zum Trieb, auswaerts
+        V3 surf   = v3add(pos, v3scale(radial, radius*0.95f));          // Ansatz an der Oberflaeche
+        V3 pdir   = v3norm(v3add(radial, v3scale(dir, 0.40f)));         // Stiel: auswaerts + leicht vorwaerts
+        push_lp(a,n,cap, surf, pdir);
+    }
+}
+
 // Einen Seitentrieb am Wandquad (first+k0 fuer Azimut 'roll') ansetzen.
 static void spawn_lateral(GMesh* m, Tip* t, const MGParams* p, Rng* rng, Queue* q,
                           int first, float roll, int s){
@@ -206,6 +224,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
         Tip t = q.a[q.head++];
         int newring[MAXK];
         int lastFirst = -1;
+        float leafroll = t.roll;                        // laufender Azimut der Blatt-Ansatzpunkte
         for (int s=0; s<t.steps; ++s){
             if (m.nv > 200000) break;            // harte Sicherheitsgrenze (Tris)
             V3 olddir = t.dir;
@@ -226,7 +245,10 @@ void mg_build(const MGParams* p, TreeMesh* out){
             memcpy(t.ring, newring, sizeof(int)*t.K);
 
             int foliated = (t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr);   // Nadelbaeume: auch der duenne Wipfel
-            if (foliated && t.radius < leaf_thr) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub am duennen Trieb (nicht am dicken Stamm)
+            if (foliated && t.radius < leaf_thr){       // feinste Zweigebene: Ansatzpunkte rundum auf der Oberflaeche
+                leafroll += GOLDEN;                     // Phyllotaxis entlang des Triebs
+                emit_leaf_twigs(&lp,&nlp,&lpcap, t.pos, t.dir, t.up, t.radius, 3, leafroll, &rng);
+            }
 
             if (t.bare>0){ t.bare--; }
             else if (t.order < p->max_order && m.nv < 220000){
@@ -263,7 +285,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
         }
         cap_ring(&m, &t, 1);                            // Spitze (spitz) schliessen
         if (((t.order>=1) || (p->foliage_on_leader && t.radius < leaf_thr*1.7f)) && t.radius < leaf_thr*1.7f)
-            push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub an der Spitze (nicht am dicken Stamm)
+            emit_leaf_twigs(&lp,&nlp,&lpcap, t.pos, t.dir, t.up, t.radius, 4, leafroll+1.1f, &rng);  // Laubbueschel an der Triebspitze
     }
 
     // --- Export: triangulieren, Normalen, TreeMesh ---
