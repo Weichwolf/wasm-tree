@@ -32,6 +32,7 @@
 #define SEASON_AUTUMN 0.82f
 
 static EGLDisplay g_dpy; static EGLContext g_ctx;
+static GLuint g_main_fbo;       // Haupt-FBO (HD); Impostor-Bake nutzt eigenes
 
 static int egl_up(void) {
     g_dpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, 0);
@@ -71,6 +72,29 @@ static void save_png(const char* path, int w, int h) {
     png_write_rgba(path, fl, w, h);
     free(px); free(fl);
     printf("  -> %s\n", path);
+}
+
+// Farbe in transparente Pixel ausbluten (gegen schwarze Halos / Konfetti an den
+// Cutout-Kanten beim bilinearen Sampling). Alpha bleibt unveraendert.
+static void alpha_bleed(unsigned char* rgba, int W, int H, int passes){
+    unsigned char* col=(unsigned char*)malloc((size_t)W*H*3);
+    char* has=(char*)malloc((size_t)W*H);
+    for (int i=0;i<W*H;++i){ has[i]=rgba[i*4+3]>=64; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
+    for (int pass=0; pass<passes; ++pass){
+        for (int y=0;y<H;++y) for(int x=0;x<W;++x){
+            int idx=y*W+x; if(has[idx]) continue;
+            int rs=0,gs=0,bs=0,n=0;
+            for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
+                int xx=x+dx,yy=y+dy; if(xx<0||yy<0||xx>=W||yy>=H)continue;
+                int j=yy*W+xx; if(has[j]){ rs+=col[j*3];gs+=col[j*3+1];bs+=col[j*3+2];n++; }
+            }
+            if(n){ rgba[idx*4]=rs/n;rgba[idx*4+1]=gs/n;rgba[idx*4+2]=bs/n; }
+        }
+        for (int i=0;i<W*H;++i) if(!has[i] && (rgba[i*4]|rgba[i*4+1]|rgba[i*4+2])){
+            has[i]=2; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
+        for (int i=0;i<W*H;++i) if(has[i]==2) has[i]=1;
+    }
+    free(col); free(has);
 }
 
 // --- Mesh-Validierung: zaehlt Rand- und Nicht-Mannigfaltigkeits-Kanten. -------
@@ -453,6 +477,7 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
     glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
     unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
     for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
+    alpha_bleed(fl,CW,CH,10);                    // schwarze Halos vermeiden
     char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_card.png",base);
     png_write_rgba(path,fl,CW,CH);
     unsigned tex=tr_make_texture(fl,CW,CH);
@@ -472,6 +497,8 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
                               const CardInstances* cards, unsigned cardtex, float season,
                               V3 ctr, float ext, int N, int cell, const char* base){
     int AS=N*cell;
+    GLuint icol,idep, ifbo=make_fbo(AS,AS,&icol,&idep);    // dedizierter hochaufl. Atlas-FBO
+    glBindFramebuffer(GL_FRAMEBUFFER,ifbo);
     glViewport(0,0,AS,AS); glClearColor(0,0,0,0); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
     for (int j=0;j<N;++j) for (int i=0;i<N;++i){
@@ -489,12 +516,15 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)AS*AS*4);
     glReadPixels(0,0,AS,AS,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    alpha_bleed(px,AS,AS,6);                                 // Halos/Konfetti vermeiden
     unsigned tex=tr_make_texture(px,AS,AS);                  // roh (GL-Orientierung) zum Sampeln
     unsigned char* fl=(unsigned char*)malloc((size_t)AS*AS*4);
     for(int y=0;y<AS;++y) memcpy(&fl[(size_t)y*AS*4],&px[(size_t)(AS-1-y)*AS*4],(size_t)AS*4);
     char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_impostor_atlas.png",base);
     png_write_rgba(path,fl,AS,AS);
     free(px); free(fl);
+    glBindFramebuffer(GL_FRAMEBUFFER,g_main_fbo);          // Haupt-FBO wiederherstellen
+    glDeleteFramebuffers(1,&ifbo); glDeleteTextures(1,&icol); glDeleteRenderbuffers(1,&idep);
     return tex;
 }
 
@@ -543,7 +573,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_AUTUMN,ctr,ext,25.0f,out,HD_W,HD_H);
 
         // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
-        int N=8, cell=128;
+        int N=8, cell=256;                              // 2048er Atlas -> volle Deckung
         unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,N,cell,base);
         {
             float dist=ext/0.45f, az=25.0f*0.01745f, el=0.16f;
@@ -571,7 +601,7 @@ int main(int argc, char** argv) {
     if (egl_up()) return 1;
     printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
     TreeRenderer r; tr_init(&r);
-    GLuint col,dep; make_fbo(FBO_W,FBO_H,&col,&dep);
+    GLuint col,dep; g_main_fbo = make_fbo(FBO_W,FBO_H,&col,&dep);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE){fprintf(stderr,"fbo incomplete\n");return 1;}
 
     const char* only = argc>1 ? argv[1] : 0;

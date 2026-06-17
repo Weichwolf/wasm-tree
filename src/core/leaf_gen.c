@@ -372,16 +372,22 @@ static void build_palmate(MeshBuilder* mb, const LeafParams* p){
     free(pos);free(nrm);free(uu);free(vv);free(idx);
 }
 
-// Nadel-„Karte": ein benadelter Kurztrieb (Bottlebrush) statt einer Einzelnadel.
+// Nadel-„Karte": ein dicht benadelter Kurztrieb (Bottlebrush) statt Einzelnadel.
+// Kurze, dichte Nadeln (Picea/Abies) — nicht lange gefiederte Dreiecke.
 static void build_needle_shoot(MeshBuilder* mb, const LeafParams* p){
-    float L=p->length; int N=(int)(L/0.045f); if(N<10)N=10; if(N>46)N=46;
-    float nl=L*0.30f, nw=fmaxf(p->needle_width*0.6f, 0.012f);
+    float L=p->length; int N=(int)(L/0.013f); if(N<28)N=28; if(N>100)N=100;
+    float nl=L*0.15f, nw=fmaxf(p->needle_width*0.4f, 0.006f);
     Rng rng; rng_seed(&rng, 99u);
+    // duenner Mitteltrieb (Achse)
+    float sw=L*0.012f;
+    unsigned s0=mb_lvert(mb,v3(-sw,0,0),v3(0,0,1),0.45f,0), s1=mb_lvert(mb,v3(sw,0,0),v3(0,0,1),0.55f,0);
+    unsigned s2=mb_lvert(mb,v3(sw,L,0),v3(0,0,1),0.55f,1), s3=mb_lvert(mb,v3(-sw,L,0),v3(0,0,1),0.45f,1);
+    mb_ltri(mb,s0,s1,s2); mb_ltri(mb,s0,s2,s3);
     for (int i=0;i<N;++i){
         float t=(float)(i+1)/(N+1), y=t*L; int side=(i%2)?1:-1;
-        V3 dir=v3norm(v3(side*0.85f + rng_pm(&rng)*0.1f, 0.55f + rng_pm(&rng)*0.1f, 0));
+        V3 dir=v3norm(v3(side*0.95f + rng_pm(&rng)*0.06f, 0.30f + rng_pm(&rng)*0.12f, 0));
         V3 base=v3(0,y,0);
-        V3 tip=v3add(base, v3scale(dir, nl*(0.8f+0.4f*rng_f(&rng))));
+        V3 tip=v3add(base, v3scale(dir, nl*(0.85f+0.3f*rng_f(&rng))));
         V3 perp=v3norm(v3(dir.y,-dir.x,0)); perp=v3scale(perp,nw);
         unsigned a=mb_lvert(mb, v3sub(base,perp), v3(0,0,1), 0.0f, t);
         unsigned b=mb_lvert(mb, v3add(base,perp), v3(0,0,1), 1.0f, t);
@@ -435,10 +441,10 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
     if (npts*ncards > maxcards) stride = (npts*ncards + maxcards-1)/maxcards;
     float* a=(float*)malloc((size_t)npts*ncards*TREE_CARD_FLOATS*sizeof(float));
     int k=0; Rng rng; rng_seed(&rng, seed?seed:1);
-    for (int i=0;i<npts;i+=stride){
+    for (int i=0;i<npts && k<maxcards;i+=stride){
         V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
         V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
-        for (int c=0;c<ncards;++c){
+        for (int c=0;c<ncards && k<maxcards;++c){
             V3 jit=v3(rng_pm(&rng),rng_pm(&rng)*0.4f+0.3f,rng_pm(&rng));
             V3 f=v3norm(v3add(dir, v3scale(jit,0.6f)));
             V3 up0 = fabsf(f.y)<0.9f ? v3(0,1,0) : v3(1,0,0);

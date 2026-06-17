@@ -199,7 +199,7 @@ static const char* IMPOSTOR_FS =
 "  vec2 oc=clamp(hemiOctEnc(vd),0.0,0.999);\n"
 "  vec2 cell=floor(oc*u_N);\n"
 "  vec2 uv=(cell + clamp(v_uv,0.003,0.997))/u_N;\n"
-"  vec4 t=texture(u_atlas,uv); if(t.a<0.35) discard;\n"
+"  vec4 t=texture(u_atlas,uv); if(t.a<0.22) discard;\n"
 "  o=vec4(t.rgb,1.0); }\n";
 
 // ============================================================================
