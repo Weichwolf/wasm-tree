@@ -493,15 +493,21 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
                             int ncards, int maxcards, int leaf_kind, unsigned seed,
                             float** out_inst, int* out_count){
     if (ncards<1) ncards=1; if (maxcards<64) maxcards=64;
-    int stride=1;                              // Budget je Baum (LOD0)
-    if (npts*ncards > maxcards) stride = (npts*ncards + maxcards-1)/maxcards;
+    // Budget gleichmaessig ueber ALLE Triebe verteilen (nicht ganze Triebe ueber-
+    // springen): sonst entstehen Klumpen an jedem n-ten Punkt mit kahlen Trieben
+    // dazwischen -> Laub wirkt losgeloest. Mit gleicher Verteilung traegt jeder
+    // Trieb Laub, jede Karte sitzt mit ihrer Basis am Ansatzpunkt (= am Zweig).
+    float keep = (float)maxcards / (float)(npts*ncards); if (keep>1.0f) keep=1.0f;
+    float acc = 0.0f;
     float* a=(float*)malloc((size_t)npts*ncards*TREE_CARD_FLOATS*sizeof(float));
     int k=0; Rng rng; rng_seed(&rng, seed?seed:1);
-    for (int i=0;i<npts && k<maxcards;i+=stride){
+    for (int i=0;i<npts && k<maxcards;++i){
         V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
         V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));     // Trieb-Auswaertsrichtung
         V3 N,B; frame_from(dir, v3(0,1,0), &N,&B);            // Basis senkrecht zum Trieb
         for (int c=0;c<ncards && k<maxcards;++c){
+            acc += keep; if (acc < 1.0f) continue;            // gleichmaessig ausduennen
+            acc -= 1.0f;
             V3 up_axis, normal;
             if (leaf_kind==LEAF_NEEDLE){
                 // Nadeltriebe gehen faecherfoermig vom Ast weg.
