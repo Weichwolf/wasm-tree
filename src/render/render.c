@@ -63,6 +63,27 @@ static const char* BARK_VS =
 "  gl_Position=u_mvp*vec4(a_pos,1.);\n"
 "}\n";
 
+// Instanzierte Rinde: ein Mesh, viele Baeume in EINEM Draw. Pro Instanz Offset +
+// (Yaw,Scale); Modellmatrix im Shader. v_opos bleibt Objektraum -> Rindenmuster
+// je Baum konsistent. Fragment = BARK_FS.
+static const char* BARK_INST_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 a_pos;\n"
+"layout(location=1) in vec3 a_nrm;\n"
+"layout(location=2) in vec2 a_uv;\n"
+"layout(location=3) in vec3 a_tan;\n"
+"layout(location=4) in vec3 i_off;\n"
+"layout(location=5) in vec2 i_yawscale;\n"
+"uniform mat4 u_vp;\n"
+"out vec3 v_wpos; out vec3 v_opos; out vec3 v_nrm; out vec3 v_tan; out vec2 v_uv;\n"
+"void main(){\n"
+"  float c=cos(i_yawscale.x), s=sin(i_yawscale.x), sc=i_yawscale.y;\n"
+"  mat3 R=mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c);\n"
+"  vec3 wp=i_off + R*(a_pos*sc);\n"
+"  v_opos=a_pos; v_wpos=wp; v_nrm=R*a_nrm; v_tan=R*a_tan; v_uv=a_uv;\n"
+"  gl_Position=u_vp*vec4(wp,1.0);\n"
+"}\n";
+
 static const char* BARK_FS =
 "#version 300 es\nprecision highp float;\n"
 "in vec3 v_wpos; in vec3 v_opos; in vec3 v_nrm; in vec3 v_tan; in vec2 v_uv;\n"
@@ -370,6 +391,16 @@ int tr_init(TreeRenderer* r) {
     r->u_imi_atlas = glGetUniformLocation(r->impostor_inst_prog, "u_atlas");
     r->u_imi_N     = glGetUniformLocation(r->impostor_inst_prog, "u_N");
 
+    r->bark_inst_prog = linkp(BARK_INST_VS, BARK_FS);
+    r->u_bi_vp    = glGetUniformLocation(r->bark_inst_prog, "u_vp");
+    r->u_bi_cam   = glGetUniformLocation(r->bark_inst_prog, "u_cam");
+    r->u_bi_light = glGetUniformLocation(r->bark_inst_prog, "u_light");
+    r->u_bi_col   = glGetUniformLocation(r->bark_inst_prog, "u_col");
+    r->u_bi_col2  = glGetUniformLocation(r->bark_inst_prog, "u_col2");
+    r->u_bi_freq  = glGetUniformLocation(r->bark_inst_prog, "u_freq");
+    r->u_bi_ridge = glGetUniformLocation(r->bark_inst_prog, "u_ridge");
+    r->u_bi_style = glGetUniformLocation(r->bark_inst_prog, "u_style");
+
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
 }
@@ -408,6 +439,30 @@ void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
     glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
     glBindVertexArray(0);
     glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
+}
+
+// Viele Baeume mit gemeinsamem Rinden-Mesh in EINEM glDrawElementsInstanced.
+// inst = je Baum [ox,oy,oz, yaw, scale] (5 floats).
+void tr_draw_bark_batch(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
+                        const float* inst, int count, const float* vp,
+                        const float cam[3], const float light[3]){
+    if (count<=0 || g->bark_icount<=0) return;
+    glEnable(GL_DEPTH_TEST); glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
+    glBindVertexArray(g->bark_vao);                 // hat schon a_pos/a_nrm/a_uv/a_tan + Index
+    unsigned ivbo; glGenBuffers(1,&ivbo); glBindBuffer(GL_ARRAY_BUFFER,ivbo);
+    glBufferData(GL_ARRAY_BUFFER,(long)count*5*sizeof(float),inst,GL_STATIC_DRAW);
+    int st=5*sizeof(float);
+    glVertexAttribPointer(4,3,GL_FLOAT,GL_FALSE,st,(void*)0);     glEnableVertexAttribArray(4); glVertexAttribDivisor(4,1);
+    glVertexAttribPointer(5,2,GL_FLOAT,GL_FALSE,st,(void*)(3*4)); glEnableVertexAttribArray(5); glVertexAttribDivisor(5,1);
+    glUseProgram(r->bark_inst_prog);
+    glUniformMatrix4fv(r->u_bi_vp,1,GL_FALSE,vp);
+    glUniform3fv(r->u_bi_cam,1,cam); glUniform3fv(r->u_bi_light,1,light);
+    glUniform3fv(r->u_bi_col,1,p->bark_color); glUniform3fv(r->u_bi_col2,1,p->bark_color2);
+    glUniform1f(r->u_bi_freq,p->bark_freq); glUniform1f(r->u_bi_ridge,p->bark_ridge);
+    glUniform1i(r->u_bi_style,p->bark_style);
+    glDrawElementsInstanced(GL_TRIANGLES,g->bark_icount,GL_UNSIGNED_INT,0,count);
+    glDisableVertexAttribArray(4); glDisableVertexAttribArray(5);
+    glBindVertexArray(0); glDeleteBuffers(1,&ivbo);
 }
 
 CardInstances tr_upload_instances(const float* inst, int count){

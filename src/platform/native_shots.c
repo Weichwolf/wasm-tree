@@ -662,7 +662,10 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     unsigned rs = seed?seed:1234u;
     #define FRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
     int cL0=0,cL1=0,cIM=0;
-    float* impinst=(float*)malloc((size_t)Gx*Gz*5*sizeof(float));   // ferne Baeume sammeln
+    int total=Gx*Gz;
+    float* impinst =(float*)malloc((size_t)total*5*sizeof(float));   // ferne Baeume
+    float* bark0   =(float*)malloc((size_t)total*5*sizeof(float));   // LOD0-Rinde
+    float* bark1   =(float*)malloc((size_t)total*5*sizeof(float));   // LOD1-Rinde
     for(int gz=Gz-1; gz>=0; --gz){               // hinten zuerst
       for(int gx=0; gx<Gx; ++gx){
         float jx=(FRND-0.5f)*0.7f, jz=(FRND-0.5f)*0.7f;
@@ -672,10 +675,10 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
         float worldMvp[16]; m4_mul(worldMvp,vp,model);
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
         if(dist<8.0f){
-            tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
+            float* o=&bark0[cL0*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc;
             tr_draw_cards_inst(r,&cg0,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL0++;
         } else if(dist<16.0f){
-            tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
+            float* o=&bark1[cL1*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc;
             tr_draw_cards_inst(r,&cg1,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
         } else {
             float* o=&impinst[cIM*5];
@@ -685,14 +688,16 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
       }
     }
     #undef FRND
-    tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);   // alle Impostoren: 1 Draw Call
-    free(impinst);
+    tr_draw_bark_batch(r,&bg,&bp,bark0,cL0,vp,cam,light);  // LOD0-Rinde: 1 Draw
+    tr_draw_bark_batch(r,&bg,&bp,bark1,cL1,vp,cam,light);  // LOD1-Rinde: 1 Draw
+    tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);   // alle Impostoren: 1 Draw
+    free(impinst); free(bark0); free(bark1);
     glFinish();
     snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
     save_png(path,W,H);
-    int dc=cL0*2+cL1*2+1;   // Nah/Mittel je 2 Draws, ALLE Impostoren = 1 Draw Call
-    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (Impostoren in 1 instanced Draw; LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
-           sp,Gx*Gz,cL0,cL1,cIM,dc,n0,n1);
+    int dc=2 + cL0 + cL1 + 1;   // Rinde LOD0/LOD1 je 1 Draw, Kronen je Baum 1, Impostoren 1
+    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (Rinde+Impostoren instanced; LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
+           sp,total,cL0,cL1,cIM,dc,n0,n1);
     printf("  -> %s\n",path);
 
     glDeleteTextures(1,&imp); glDeleteTextures(1,&card);

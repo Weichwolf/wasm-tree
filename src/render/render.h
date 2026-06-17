@@ -24,6 +24,8 @@ typedef struct {
     int u_im_mvp, u_im_center, u_im_camR, u_im_camU, u_im_size, u_im_atlas, u_im_view, u_im_N;
     unsigned impostor_inst_prog;
     int u_imi_vp, u_imi_cam, u_imi_atlas, u_imi_N;
+    unsigned bark_inst_prog;
+    int u_bi_vp, u_bi_cam, u_bi_light, u_bi_col, u_bi_col2, u_bi_freq, u_bi_ridge, u_bi_style;
     int u_s_top, u_s_bot;
     unsigned dummy_vao;
 } TreeRenderer;
@@ -64,6 +66,9 @@ void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const floa
 void tr_set_wind(TreeRenderer* r, float amp, float freq);
 void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
                              const float* inst, int count, const float* vp, const float cam[3]);
+void tr_draw_bark_batch(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
+                        const float* inst, int count, const float* vp,
+                        const float cam[3], const float light[3]);
 
 // Zeichnet Stamm+Aeste und Blaetter. mvp/model column-major (16), cam/light vec3.
 void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
