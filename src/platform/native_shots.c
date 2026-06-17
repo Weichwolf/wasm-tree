@@ -381,6 +381,8 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
         lp->palmate_lobes=(int)json_num(&d,"leaf_palmate_lobes",lp->palmate_lobes);
         lp->palmate_spread=json_num(&d,"leaf_palmate_spread",lp->palmate_spread);
         lp->needle_width =json_num(&d,"leaf_needle_width",lp->needle_width);
+        lp->needle_len   =json_num(&d,"leaf_needle_len",lp->needle_len);
+        lp->needle_fwd   =json_num(&d,"leaf_needle_fwd",lp->needle_fwd);
         lp->card_w       =json_num(&d,"leaf_card_w",lp->card_w);
         lp->card_h       =json_num(&d,"leaf_card_h",lp->card_h);
         lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);

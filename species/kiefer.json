@@ -8,7 +8,7 @@
   "branch_chance": 0.6, "max_order": 3, "terminal_fork": 1,
   "branch_angle": 66, "branch_angle_var": 22, "order_len": 0.6, "order_radius": 0.5,
   "wander": 10, "leader_bias": 0.06, "branch_up_bias": 0.18, "conical": 0.0,
-  "leaf_kind": "needle", "leaf_length": 0.85, "leaf_needle_width": 0.02,
+  "leaf_kind": "needle", "leaf_length": 0.85, "leaf_needle_width": 0.02, "leaf_needle_len": 0.42, "leaf_needle_fwd": 0.72,
   "leaf_fold": 0.0, "leaf_curve": 0.18,
   "leaf_r":0.54,"leaf_g":0.80,"leaf_b":0.82,
   "foliage_factor": 7.0, "foliage_on_leader": 1, "crown_base": 0.62,

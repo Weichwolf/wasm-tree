@@ -9,7 +9,7 @@
   "branch_angle": 68, "branch_angle_var": 20, "order_len": 0.56, "order_radius": 0.5,
   "wander": 10, "leader_bias": 0.2, "branch_up_bias": 0.06, "conical": 0.35,
   "foliage_factor": 9.0, "foliage_on_leader": 1,
-  "leaf_kind": "needle", "leaf_length": 0.7, "leaf_needle_width": 0.02,
+  "leaf_kind": "needle", "leaf_length": 0.7, "leaf_needle_width": 0.02, "leaf_needle_len": 0.15, "leaf_needle_fwd": 0.32,
   "leaf_fold": 0.0, "leaf_curve": 0.10,
   "leaf_card_w": 0.085, "leaf_card_h": 0.11, "leaf_cards": 6, "leaf_card_budget": 6000,
   "leaf_r": 0.40, "leaf_g": 0.70, "leaf_b": 0.52

@@ -28,7 +28,7 @@
   "conical": 0.85,
   "whorl_count": 5, "whorl_spacing": 3,
   "foliage_factor": 9.5, "foliage_on_leader": 1,
-  "leaf_kind": "needle", "leaf_length": 0.55, "leaf_needle_width": 0.022,
+  "leaf_kind": "needle", "leaf_length": 0.55, "leaf_needle_width": 0.022, "leaf_needle_len": 0.13, "leaf_needle_fwd": 0.62,
   "leaf_fold": 0.0, "leaf_curve": 0.12,
   "leaf_r":0.48,"leaf_g":0.82,"leaf_b":0.72,
   "leaf_card_w": 0.09, "leaf_card_h": 0.125, "leaf_cards": 6, "leaf_card_budget": 6000

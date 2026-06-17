@@ -10,7 +10,7 @@
   "wander": 3, "leader_bias": 0.6, "branch_up_bias": -0.02, "conical": 0.92,
   "whorl_count": 5, "whorl_spacing": 3,
   "foliage_factor": 9.5, "foliage_on_leader": 1,
-  "leaf_kind": "needle", "leaf_length": 0.6, "leaf_needle_width": 0.024,
+  "leaf_kind": "needle", "leaf_length": 0.6, "leaf_needle_width": 0.024, "leaf_needle_len": 0.18, "leaf_needle_fwd": 0.30,
   "leaf_fold": 0.0, "leaf_curve": 0.08,
   "leaf_r":0.52,"leaf_g":0.84,"leaf_b":0.74,
   "leaf_card_w": 0.09, "leaf_card_h": 0.125, "leaf_cards": 6, "leaf_card_budget": 6000

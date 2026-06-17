@@ -28,6 +28,8 @@ typedef struct {
     int   palmate_lobes;  // bei LEAF_PALMATE (Ahorn)
     float palmate_spread; // Grad: halber Faecherwinkel
     float needle_width;   // Halbbreite der Nadel (Anteil der Laenge)
+    float needle_len;     // Nadellaenge als Anteil der Trieblaenge (Pinus lang, Picea kurz)
+    float needle_fwd;     // 0..1: Vorwaertsneigung (hoch=buschig vorwaerts; niedrig=flacher Kamm)
     // Aderung (fuer Normalmap-Bake)
     float midrib;         // Staerke der Mittelrippe
     int   vein_count;     // Anzahl Seitenadern je Seite

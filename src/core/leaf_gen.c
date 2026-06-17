@@ -10,6 +10,7 @@ void leaf_default(LeafParams* p){
     p->widest=0.45f; p->base_fill=0.0f; p->tip=0.5f; p->lobes=0; p->lobe_depth=0.0f;
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f; p->leaflets=0;
+    p->needle_len=0.17f; p->needle_fwd=0.64f;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
     p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3; p->card_budget=4200;
 }
@@ -398,8 +399,8 @@ static void build_needle_shoot(MeshBuilder* mb, const LeafParams* p){
     // (Fichten-/Tannen-Spray statt grobem Saegezahn-Kamm). needle_width/length aus JSON
     // steuern Pinus (lang) vs. Picea/Abies (kurz).
     float L=p->length; int N=(int)(L/0.0085f); if(N<44)N=44; if(N>180)N=180;
-    float nl=L*0.17f, nw=fmaxf(p->needle_width*0.26f, 0.0042f);
-    float fwd=0.64f;                              // Anteil Vorwaertsneigung (entlang Trieb)
+    float nl=L*p->needle_len, nw=fmaxf(p->needle_width*0.26f, 0.0042f);
+    float fwd=p->needle_fwd;                      // Anteil Vorwaertsneigung (entlang Trieb)
     Rng rng; rng_seed(&rng, 99u);
     float sw=L*0.010f;                            // sehr duenne Triebachse
     unsigned s0=mb_lvert(mb,v3(-sw,0,0),v3(0,0,1),0.47f,0), s1=mb_lvert(mb,v3(sw,0,0),v3(0,0,1),0.53f,0);
