@@ -79,19 +79,6 @@ static void leaf_vert(MeshBuilder* mb, V3 p, V3 n, float u, float v) {
     o[0]=p.x;o[1]=p.y;o[2]=p.z;o[3]=n.x;o[4]=n.y;o[5]=n.z;o[6]=u;o[7]=v;
     mb->bbmin = v3min(mb->bbmin, p); mb->bbmax = v3max(mb->bbmax, p);
 }
-static void leaf_quad(MeshBuilder* mb, V3 c, V3 ex, V3 ey, V3 n) {
-    unsigned base = (unsigned)(mb->lvc / TREE_LEAF_FLOATS);
-    V3 p0 = v3sub(v3sub(c, ex), ey);
-    V3 p1 = v3sub(v3add(c, ex), ey);
-    V3 p2 = v3add(v3add(c, ex), ey);
-    V3 p3 = v3add(v3sub(c, ex), ey);
-    leaf_vert(mb, p0, n, 0, 0); leaf_vert(mb, p1, n, 1, 0);
-    leaf_vert(mb, p2, n, 1, 1); leaf_vert(mb, p3, n, 0, 1);
-    ensure_u(&mb->li, &mb->licap, mb->lic + 6);
-    mb->li[mb->lic++]=base; mb->li[mb->lic++]=base+1; mb->li[mb->lic++]=base+2;
-    mb->li[mb->lic++]=base; mb->li[mb->lic++]=base+2; mb->li[mb->lic++]=base+3;
-}
-
 unsigned mb_lvert(MeshBuilder* mb, V3 p, V3 n, float u, float v) {
     unsigned idx = (unsigned)(mb->lvc / TREE_LEAF_FLOATS);
     leaf_vert(mb, p, n, u, v);
@@ -100,36 +87,6 @@ unsigned mb_lvert(MeshBuilder* mb, V3 p, V3 n, float u, float v) {
 void mb_ltri(MeshBuilder* mb, unsigned a, unsigned b, unsigned c) {
     ensure_u(&mb->li, &mb->licap, mb->lic + 3);
     mb->li[mb->lic++]=a; mb->li[mb->lic++]=b; mb->li[mb->lic++]=c;
-}
-
-void mb_leaf(MeshBuilder* mb, Rng* rng, V3 pos, V3 dir, V3 up, float size, int style) {
-    if (style == TREE_LEAF_NONE) return;
-    V3 N, B; frame_from(dir, up, &N, &B);
-    if (style == TREE_LEAF_NEEDLE) {
-        // Nadel-Spray: mehrere schmale, lange Quads radial nach aussen/hinten.
-        int n = 7;
-        for (int i = 0; i < n; ++i) {
-            float a = (float)i / n * 6.2831853f + rng_f(rng);
-            V3 side = v3add(v3scale(N, cosf(a)), v3scale(B, sinf(a)));
-            V3 outd = v3norm(v3add(v3scale(dir, 0.5f), side));   // schraeg nach hinten/aussen
-            V3 c = v3add(pos, v3scale(outd, size*0.9f));
-            V3 ex = v3scale(v3norm(v3cross(outd, dir)), size*0.12f);
-            V3 ey = v3scale(outd, size*0.9f);
-            leaf_quad(mb, c, ex, ey, v3norm(v3cross(ex, ey)));
-        }
-        return;
-    }
-    // Breitblatt-Cluster: ein Laub-Bueschel aus mehreren gekreuzten Quads, das
-    // die feinen (nicht mehr modellierten) Endtriebe repraesentiert.
-    int n = 6;
-    for (int i = 0; i < n; ++i) {
-        V3 jitter = v3(rng_pm(rng), rng_pm(rng)*0.6f + 0.3f, rng_pm(rng));
-        V3 c = v3add(pos, v3scale(jitter, size*1.6f));
-        float a = rng_f(rng) * 3.14159f;
-        V3 ex = v3scale(v3add(v3scale(N, cosf(a)), v3scale(B, sinf(a))), size);
-        V3 ey = v3scale(v3add(v3scale(dir, 0.5f), v3scale(N, rng_pm(rng)*0.4f)), size);
-        leaf_quad(mb, c, ex, ey, v3norm(v3cross(ex, ey)));
-    }
 }
 
 void mb_finish(MeshBuilder* mb, TreeMesh* out) {

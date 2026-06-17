@@ -33,8 +33,6 @@ void     mb_ltri(MeshBuilder* mb, unsigned a, unsigned b, unsigned c);
 // v0/v1 = Texturkoordinate entlang des Astes. sides = Ringaufloesung.
 void mb_segment(MeshBuilder* mb, V3 a, float ra, V3 b, float rb, V3 ref,
                 float v0, float v1, int sides);
-// Blatt-Cluster an pos, ausgerichtet an dir/up. style: TREE_LEAF_BROAD/NEEDLE.
-void mb_leaf(MeshBuilder* mb, Rng* rng, V3 pos, V3 dir, V3 up, float size, int style);
 // Uebergibt die Buffer ans TreeMesh (Ownership wandert; MeshBuilder danach leer).
 void mb_finish(MeshBuilder* mb, TreeMesh* out);
 

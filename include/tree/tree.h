@@ -36,49 +36,12 @@ typedef struct {
     TreeV3    bb_min, bb_max; // Bounding Box (fuer Kamera-Framing)
 } TreeMesh;
 
-// Steuerparameter eines Generators. Generatoren setzen sinnvolle Defaults pro Art;
-// Varianten entstehen durch Veraendern einzelner Felder (+ Seed).
-typedef enum { TREE_LEAF_NONE = 0, TREE_LEAF_BROAD = 1, TREE_LEAF_NEEDLE = 2 } TreeLeafStyle;
-
+// Render-/Shading-Parameter eines Baums (an die Shader durchgereicht). Die
+// eigentlichen Wuchsparameter liegen in MGParams (src/core/mesh_grow.h); der
+// Wuchs ist datengetrieben ueber species/*.json. TreeParams traegt nur, was die
+// Shader brauchen (Rinde, Blattfarbe, Wind).
 typedef struct {
-    unsigned seed;
-
-    // Struktur
-    int   levels;               // Rekursionstiefe (Verzweigungsordnungen)
-    float trunk_length;         // Laenge der Stamm-/Startachse
-    float trunk_radius;         // Basisradius
-    float length_falloff;       // Kind-Laenge = Laenge * length_falloff
-    float taper;                // Radius am Astende / Astanfang (0..1)
-    float pipe_exp;             // Pipe-Model-Exponent (~2.0..2.6)
-    float min_radius;           // unter diesem Radius wird abgebrochen
-
-    int   children_min, children_max; // Verzweigungen je Astende (Endgabel)
-    float lateral_density;      // 0..1: Wahrscheinlichkeit Seitentrieb je Internodium
-    float lateral_ratio;        // Radius-/Laengenanteil eines Seitentriebs
-    float branch_angle;         // Grad: Abspreizung der Kinder von der Elternachse
-    float branch_angle_var;     // Grad: Streuung darauf
-    float roll_jitter;          // Grad: azimutale Streuung
-    int   segments_per_branch;  // Unterteilungen je Ast (Glaette/KrMmung)
-    float wander;               // Grad je Segment: zufaelliges Schlaengeln
-    float phototropism;         // 0..1: Biegung nach oben (+y)
-    float gravitropism;         // 0..1: Durchhaengen (-y), wirkt staerker bei duennen Aesten
-    float trunk_lean;           // Grad: anfaengliche Neigung des Stamms
-    float bare_trunk_frac;      // 0..1: unterer Stammanteil ohne Seitentriebe
-    float cone;                 // 0..1: Seitentriebe nach oben kuerzer (Kegelform)
-
-    // Leittrieb (apikale Dominanz): ein Kind setzt die Achse fast gerade fort
-    int   has_leader;           // 1 = Leittrieb fortsetzen (Tanne, Birke)
-    float leader_angle;         // Grad: Abweichung des Leittriebs
-    float leader_falloff;       // Laengenfaktor des Leittriebs
-
-    // Blaetter
-    TreeLeafStyle leaf_style;
-    int   leaf_shape;           // 0 ovat 1 lanzettlich 2 gelappt 3 gezaehnt
-    float leaf_size;
-    float leaf_radius;          // Blaetter ab Astradius < leaf_radius
-    int   foliage_along;        // 1 = Laub/Nadeln entlang der Triebe (Nadelbaeume)
-
-    // Shading (an die Shader durchgereicht)
+    // Rinde
     float bark_color[3];
     float bark_color2[3];       // Farbe in den Furchen
     float bark_freq;            // Rindenmuster-Frequenz
@@ -89,31 +52,6 @@ typedef struct {
     float wind_amp;             // Wind-Auslenkung der Laubkarten (0 = still)
     float wind_freq;            // Wind-Frequenz
 } TreeParams;
-
-typedef struct TreeGenerator {
-    const char* name;           // kurzer Schluessel, z.B. "birch"
-    const char* species;        // lesbar, z.B. "Betula pendula / Haengebirke"
-    const char* description;    // was der Generator anstrebt
-    void (*default_params)(TreeParams* out);
-    void (*build)(const TreeParams* p, TreeMesh* out);
-} TreeGenerator;
-
-// --- Plugin-Registry --------------------------------------------------------
-void                  tree_register_generator(const TreeGenerator* g);
-int                   tree_generator_count(void);
-const TreeGenerator*  tree_generator_at(int i);
-const TreeGenerator*  tree_generator_find(const char* name);
-
-// Auto-Registrierung: jede Generator-Datei nutzt dieses Makro mit dem Namen der
-// TreeGenerator-Struktur (ohne &).
-#define TREE_REGISTER_GENERATOR(gen)                                           \
-    __attribute__((constructor)) static void tree__autoreg_##gen(void) {       \
-        tree_register_generator(&gen);                                         \
-    }
-
-// --- Generischer Wuchs (von Generatoren genutzt) ----------------------------
-// Baut aus TreeParams ein TreeMesh mit dem eingebauten rekursiven Grower.
-void tree_build_generic(const TreeParams* p, TreeMesh* out);
 
 void tree_mesh_free(TreeMesh* m);
 

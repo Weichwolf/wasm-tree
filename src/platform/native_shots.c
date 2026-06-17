@@ -185,14 +185,6 @@ static void render_mesh(TreeRenderer* r, const TreeMesh* m, const TreeParams* p,
     tr_free_gpu(&gpu);
 }
 
-static void render_one(TreeRenderer* r, const TreeGenerator* gen, unsigned seed,
-                       float az_deg, const char* outpath) {
-    TreeParams p; gen->default_params(&p); if (seed) p.seed = seed;
-    TreeMesh m; gen->build(&p, &m);
-    render_mesh(r, &m, &p, az_deg, outpath);
-    tree_mesh_free(&m);
-}
-
 // Neutrale Render-Parameter (nur Farben) fuer den Wachstums-Pfad.
 static void neutral_params(TreeParams* p) {
     memset(p, 0, sizeof(*p));
@@ -735,17 +727,7 @@ int main(int argc, char** argv) {
     if (only && strcmp(only, "canopy") == 0) { render_canopy(&r, argc>2?argv[2]:0); return 0; }
     if (only && strcmp(only, "forest") == 0) { render_forest(&r, argc>2?argv[2]:0, argc>3?(unsigned)atoi(argv[3]):0); return 0; }
 
-    printf("Generatoren: %d\n", tree_generator_count());
-    char path[256];
-    for (int i=0;i<tree_generator_count();++i) {
-        const TreeGenerator* gen = tree_generator_at(i);
-        if (only && strcmp(only,gen->name)!=0) continue;
-        printf("[%s] %s\n", gen->name, gen->species);
-        float angles[2] = {35.0f, 125.0f};
-        for (int a=0;a<2;++a) {
-            snprintf(path,sizeof(path),"assets/shots/%s_a%d.png", gen->name, a);
-            render_one(&r, gen, seed, angles[a], path);
-        }
-    }
+    // Ohne Subcommand: alle Arten (datengetrieben aus species/*.json) rendern.
+    render_species(&r, only);
     return 0;
 }
