@@ -199,6 +199,7 @@ static void neutral_params(TreeParams* p) {
     p->bark_color[0]=0.40f; p->bark_color[1]=0.31f; p->bark_color[2]=0.23f;
     p->bark_color2[0]=0.26f;p->bark_color2[1]=0.20f;p->bark_color2[2]=0.14f;
     p->bark_freq = 4.0f; p->bark_ridge = 0.2f;        // ruhige Rinde (Struktur-Fokus)
+    p->bark_style = 0;
     p->leaf_color[0]=0.34f; p->leaf_color[1]=0.55f; p->leaf_color[2]=0.20f;  // Blattgruen
     p->leaf_color2[0]=0.45f;p->leaf_color2[1]=0.64f;p->leaf_color2[2]=0.26f;
 }
@@ -321,7 +322,7 @@ static void render_wireframe_study(unsigned seed){
 }
 
 // --- Arten aus JSON laden + rendern -----------------------------------------
-static int species_load(const char* path, MGParams* mp, LeafParams* lp,
+static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreeParams* tp,
                         char* common, int csz, char* botan, int bsz){
     FILE* f=fopen(path,"rb"); if(!f) return 1;
     fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
@@ -377,6 +378,24 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp,
         lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);
         lp->card_budget  =(int)json_num(&d,"leaf_card_budget",lp->card_budget);
     }
+    if(tp){
+        neutral_params(tp);
+        // Rinde artspezifisch: Hauptfarbe + Furchenfarbe(=dunkler) + Muster
+        tp->bark_color[0]=json_num(&d,"bark_r",tp->bark_color[0]);
+        tp->bark_color[1]=json_num(&d,"bark_g",tp->bark_color[1]);
+        tp->bark_color[2]=json_num(&d,"bark_b",tp->bark_color[2]);
+        float d2=json_num(&d,"bark_dark",0.62f);   // Furchenfarbe = Hauptfarbe * d2
+        tp->bark_color2[0]=tp->bark_color[0]*d2;
+        tp->bark_color2[1]=tp->bark_color[1]*d2;
+        tp->bark_color2[2]=tp->bark_color[2]*d2;
+        tp->bark_freq =json_num(&d,"bark_freq",tp->bark_freq);
+        tp->bark_ridge=json_num(&d,"bark_ridge",tp->bark_ridge);
+        tp->bark_style=(int)json_num(&d,"bark_style",0);
+        // Blattgrundfarbe (Sommer) artspezifisch
+        tp->leaf_color[0]=json_num(&d,"leaf_r",tp->leaf_color[0]);
+        tp->leaf_color[1]=json_num(&d,"leaf_g",tp->leaf_color[1]);
+        tp->leaf_color[2]=json_num(&d,"leaf_b",tp->leaf_color[2]);
+    }
     return 0;
 }
 
@@ -398,7 +417,7 @@ static void render_species(TreeRenderer* r, const char* only){
         if(only && strcmp(only,base)) continue;
         snprintf(path,sizeof(path),"species/%s",nm);
         MGParams mp; LeafParams lp; char common[96], botan[96];
-        if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))){ printf("  Fehler: %s\n",path); continue; }
+        if(species_load(path,&mp,&lp,&col,common,sizeof(common),botan,sizeof(botan))){ printf("  Fehler: %s\n",path); continue; }
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         validate_mesh(&m, base);
         printf("[species] %-16s %s\n", base, common); fflush(stdout);
@@ -558,7 +577,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         if(only && strcmp(only,base)) continue;
         snprintf(path,sizeof(path),"species/%s",nm);
         MGParams mp; LeafParams lp; char common[96],botan[96];
-        if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))) continue;
+        if(species_load(path,&mp,&lp,&bp,common,sizeof(common),botan,sizeof(botan))) continue;
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         unsigned card=bake_leaf_card(r,&lp,base);
         float* inst; int ninst;
@@ -572,7 +591,8 @@ static void render_canopy(TreeRenderer* r, const char* only){
         char out[340];
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,HD_W,HD_H);
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_AUTUMN,ctr,ext,25.0f,out,HD_W,HD_H);
+        float autumn_s = (lp.kind==LEAF_NEEDLE) ? 0.12f : SEASON_AUTUMN;   // Nadelbaeume immergruen
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,autumn_s,ctr,ext,25.0f,out,HD_W,HD_H);
 
         // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
         int N=8, cell=256;                              // 2048er Atlas -> volle Deckung

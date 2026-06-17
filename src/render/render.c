@@ -40,6 +40,7 @@ static const char* BARK_FS =
 "out vec4 o;\n"
 "uniform vec3 u_cam; uniform vec3 u_light;\n"
 "uniform vec3 u_col; uniform vec3 u_col2; uniform float u_freq; uniform float u_ridge;\n"
+"uniform int u_style;   // 0=Furchen, 1=Birke\n"
 "float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n"
 "float vnoise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);\n"
 "  float n=mix(mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),f.x),\n"
@@ -69,12 +70,27 @@ static const char* BARK_FS =
 "  float ht=barkH(v_opos+T*e);\n"
 "  float hb=barkH(v_opos+B*e);\n"
 "  vec3 Np=normalize(N-(T*(ht-h0)+B*(hb-h0))*(0.7/e));\n"
+"  vec3 base; float ao;\n"
+"  if(u_style==1){\n"
+"    // Birke: helle, papierartige Borke mit horizontalen Lentizellen, dunkle Basis\n"
+"    vec3 T2=normalize(v_tan); float ax=dot(v_opos,T2);\n"
+"    vec3 perp=v_opos-T2*ax; float around=atan(perp.z,perp.x);\n"
+"    float line=smoothstep(0.07,0.0,abs(fract(ax*6.5+vnoise(v_opos*2.5)*0.35)-0.5)-0.40);\n"
+"    float dash=smoothstep(0.40,0.62,vnoise(vec3(around*2.5,ax*6.5,3.0)));\n"
+"    float lent=line*dash;\n"
+"    float dirt=smoothstep(0.50,0.80,vnoise(v_opos*vec3(1.1,0.4,1.1)));\n"
+"    base=mix(u_col,u_col2,dirt*0.7);\n"
+"    base=mix(base,vec3(0.09,0.08,0.07),lent);\n"
+"    base=mix(vec3(0.13,0.11,0.10),base,smoothstep(0.0,0.10,v_opos.y));\n"
+"    Np=normalize(mix(Np,N,0.85)); ao=1.0;        // glatte Borke\n"
+"  } else {\n"
+"    base=mix(u_col2,u_col,smoothstep(0.2,0.8,h0));\n"
+"    ao=mix(0.55,1.0,smoothstep(0.0,0.6,h0));     // Furchen dunkler\n"
+"  }\n"
 "  vec3 L=normalize(u_light);\n"
 "  vec3 V=normalize(u_cam-v_wpos);\n"
 "  float diff=max(dot(Np,L),0.0);\n"
 "  float amb=0.30+0.20*Np.y;                 // Himmel oben heller\n"
-"  float ao=mix(0.55,1.0,smoothstep(0.0,0.6,h0)); // Furchen dunkler\n"
-"  vec3 base=mix(u_col2,u_col,smoothstep(0.2,0.8,h0));\n"
 "  float spec=pow(max(dot(reflect(-L,Np),V),0.0),12.0)*0.10;\n"
 "  vec3 col=base*((amb+0.9*diff)*ao)+vec3(spec);\n"
 "  col=pow(col,vec3(0.4545));               // Gamma\n"
@@ -238,6 +254,7 @@ int tr_init(TreeRenderer* r) {
     r->u_b_col2  = glGetUniformLocation(r->bark_prog, "u_col2");
     r->u_b_freq  = glGetUniformLocation(r->bark_prog, "u_freq");
     r->u_b_ridge = glGetUniformLocation(r->bark_prog, "u_ridge");
+    r->u_b_style = glGetUniformLocation(r->bark_prog, "u_style");
 
     r->leaf_prog  = linkp(LEAF_VS, LEAF_FS);
     r->u_l_mvp    = glGetUniformLocation(r->leaf_prog, "u_mvp");
@@ -429,6 +446,7 @@ void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
     glUniform3fv(r->u_b_cam,1,cam); glUniform3fv(r->u_b_light,1,light);
     glUniform3fv(r->u_b_col,1,p->bark_color); glUniform3fv(r->u_b_col2,1,p->bark_color2);
     glUniform1f(r->u_b_freq,p->bark_freq); glUniform1f(r->u_b_ridge,p->bark_ridge);
+    glUniform1i(r->u_b_style,p->bark_style);
     glBindVertexArray(g->bark_vao);
     glDrawElements(GL_TRIANGLES,g->bark_icount,GL_UNSIGNED_INT,0);
     glBindVertexArray(0);

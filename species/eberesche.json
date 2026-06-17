@@ -1,4 +1,5 @@
 {
+  "bark_r":0.48,"bark_g":0.46,"bark_b":0.42,"bark_dark":0.70,"bark_freq":3.5,"bark_ridge":0.18,
   "name": "eberesche", "botanical": "Sorbus aucuparia", "common": "Eberesche / Rowan",
   "habit": "kleiner schlanker Baum, lockere rundliche Krone, aufsteigende Aeste",
   "height_m": 12, "spread_m": 6,

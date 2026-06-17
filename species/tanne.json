@@ -1,4 +1,5 @@
 {
+  "bark_r":0.47,"bark_g":0.46,"bark_b":0.43,"bark_dark":0.70,"bark_freq":4.0,"bark_ridge":0.25,
   "name": "tanne", "botanical": "Abies alba", "common": "Weisstanne / Silver fir",
   "habit": "schmal kegelfoermig, gerader Leittrieb, waagerechte Aeste in etagen, oben spitz",
   "height_m": 40, "spread_m": 7,

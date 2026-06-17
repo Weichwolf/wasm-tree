@@ -83,6 +83,7 @@ typedef struct {
     float bark_color2[3];       // Farbe in den Furchen
     float bark_freq;            // Rindenmuster-Frequenz
     float bark_ridge;           // 0..1: vertikale Furchen vs. Schuppen
+    int   bark_style;           // 0 = Furchen (Eiche/Kiefer); 1 = Birke (hell + Lentizellen)
     float leaf_color[3];
     float leaf_color2[3];       // Variation
 } TreeParams;

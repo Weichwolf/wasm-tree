@@ -1,4 +1,5 @@
 {
+  "bark_r":0.35,"bark_g":0.30,"bark_b":0.24,"bark_dark":0.50,"bark_freq":4.5,"bark_ridge":0.52,
   "name": "kastanie", "botanical": "Castanea sativa", "common": "Edelkastanie / Sweet chestnut",
   "habit": "dicker Stamm, breite rundliche ausladende Krone, schwere Aeste",
   "height_m": 25, "spread_m": 20,

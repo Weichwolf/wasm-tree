@@ -1,4 +1,5 @@
 {
+  "bark_r":0.37,"bark_g":0.33,"bark_b":0.27,"bark_dark":0.52,"bark_freq":5.0,"bark_ridge":0.52,
   "name": "ulme", "botanical": "Ulmus minor", "common": "Feldulme / Field elm",
   "habit": "vasen-/trichterfoermige Krone, Aeste steil aufstrebend und nach aussen geschwungen",
   "height_m": 28, "spread_m": 16,

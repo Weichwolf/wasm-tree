@@ -1,4 +1,5 @@
 {
+  "bark_r":0.41,"bark_g":0.37,"bark_b":0.31,"bark_dark":0.60,"bark_freq":4.0,"bark_ridge":0.35,
   "name": "ahorn", "botanical": "Acer pseudoplatanus", "common": "Bergahorn / Sycamore maple",
   "habit": "breite gewoelbte Krone, kraeftiger Stamm, aufstrebend dann breit ausladend",
   "height_m": 28, "spread_m": 18,

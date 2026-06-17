@@ -1,4 +1,5 @@
 {
+  "bark_r":0.53,"bark_g":0.51,"bark_b":0.48,"bark_dark":0.80,"bark_freq":3.0,"bark_ridge":0.08,
   "name": "buche", "botanical": "Fagus sylvatica", "common": "Rotbuche / European beech",
   "habit": "hoher gerader Stamm, hochangesetzte dichte rundliche Krone, aufstrebende dann ausladende Aeste",
   "height_m": 30, "spread_m": 18,

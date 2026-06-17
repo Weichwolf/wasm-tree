@@ -12,7 +12,7 @@ typedef struct {
 typedef struct {
     unsigned bark_prog, leaf_prog, sky_prog;
     int u_b_mvp, u_b_model, u_b_cam, u_b_light;
-    int u_b_col, u_b_col2, u_b_freq, u_b_ridge;
+    int u_b_col, u_b_col2, u_b_freq, u_b_ridge, u_b_style;
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
     unsigned card_prog;
     int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;

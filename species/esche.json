@@ -1,4 +1,5 @@
 {
+  "bark_r":0.45,"bark_g":0.43,"bark_b":0.38,"bark_dark":0.58,"bark_freq":5.0,"bark_ridge":0.45,
   "name": "esche", "botanical": "Fraxinus excelsior", "common": "Gemeine Esche / European ash",
   "habit": "lockere rundliche Krone, kraeftige aufsteigende Aeste, derbe Zweige",
   "height_m": 30, "spread_m": 14,
