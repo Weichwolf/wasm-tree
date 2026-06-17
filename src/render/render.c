@@ -172,12 +172,12 @@ static const char* LEAF_VS =
 "float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
 #define GLSL_SEASONCOL \
 "vec3 seasonCol(float s, float var){\n" \
-"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n" \
+"  vec3 c0=vec3(0.13,0.34,0.11), c1=vec3(0.26,0.42,0.12), c2=vec3(0.84,0.64,0.16);\n" \
 "  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n" \
 "  vec3 c = s<0.25 ? mix(c0,c1,s/0.25)\n" \
 "         : s<0.5  ? mix(c1,c2,(s-0.25)/0.25)\n" \
 "         : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n" \
-"  return c*(0.85+0.32*var);\n" \
+"  return c*(0.90+0.20*var);\n" \
 "}\n"
 
 static const char* LEAF_FS =
@@ -225,7 +225,7 @@ GLSL_SEASONCOL
 "  vec3 L=normalize(u_light);\n"
 "  float diff=max(dot(N,L),0.0), trans=pow(max(dot(-V,L),0.0),3.0);\n"
 "  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
-"  float sv=clamp(u_season + (var-0.5)*0.38, 0.0, 1.0);   // Saison pro Blatt streuen\n"
+"  float sv=clamp(u_season + (var-0.5)*0.15, 0.0, 1.0);   // Saison pro Blatt leicht streuen\n"
 "  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint;\n"
 "  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
 "  col=pow(col,vec3(0.4545)); o=vec4(col,t.a);   // Alpha -> Alpha-to-Coverage (MSAA-Kanten)\n"
