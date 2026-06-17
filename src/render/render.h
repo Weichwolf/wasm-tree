@@ -14,6 +14,8 @@ typedef struct {
     int u_b_mvp, u_b_model, u_b_cam, u_b_light;
     int u_b_col, u_b_col2, u_b_freq, u_b_ridge;
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
+    unsigned card_prog;
+    int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
     int u_s_top, u_s_bot;
     unsigned dummy_vao;
 } TreeRenderer;
@@ -28,6 +30,10 @@ unsigned tr_make_texture(const unsigned char* rgba, int w, int h);
 // season: 0=Sommer .. 1=Spaetherbst.
 void tr_draw_leaf(TreeRenderer* r, const TreeGPU* g, unsigned nmap, float season,
                   const float* mvp, const float* model, const float cam[3], const float light[3]);
+// Zeichnet Laub-Karten (leaf_* Buffer) mit Atlastextur: Alpha-Test (Cutout),
+// Blob-Normale, saisonale Faerbung, Gegenlicht-Transluzenz.
+void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,
+                   const float* mvp, const float* model, const float cam[3], const float light[3]);
 
 // Zeichnet Himmel-Gradient (fullscreen). top/bot = RGB.
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);

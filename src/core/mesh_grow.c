@@ -155,9 +155,17 @@ static void cap_ring(GMesh* m, Tip* t, int forward){
     }
 }
 
+static void push_lp(float** a, int* n, int* cap, V3 p, V3 d){
+    if (*n+6 > *cap){ *cap = *cap? *cap*2 : 256; *a = realloc(*a, sizeof(float)*(*cap)); }
+    float* o=&(*a)[*n]; *n += 6;
+    o[0]=p.x;o[1]=p.y;o[2]=p.z; o[3]=d.x;o[4]=d.y;o[5]=d.z;
+}
+
 void mg_build(const MGParams* p, TreeMesh* out){
     GMesh m; memset(&m,0,sizeof(m));
     Rng rng; rng_seed(&rng, p->seed);
+    float* lp=NULL; int nlp=0, lpcap=0;          // Blatt-Ansatzpunkte
+    float leaf_thr = p->twig_radius*3.5f;        // Blaetter auf duennen Trieben
 
     // --- Samen: Basisring + Bodenkappe ---
     int K=p->trunk_sides; if(K>MAXK)K=MAXK;
@@ -197,6 +205,8 @@ void mg_build(const MGParams* p, TreeMesh* out){
             int first = extrude_cap(&m, &t, olddir, p->step_len, nr, newring);
             lastFirst = first;
             memcpy(t.ring, newring, sizeof(int)*t.K);
+
+            if (t.radius < leaf_thr) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub am duennen Trieb
 
             if (t.bare>0){ t.bare--; }
             else if (t.order < p->max_order && m.nv < 220000 && rng_f(&rng) < p->branch_chance){
@@ -241,6 +251,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
             }
         }
         cap_ring(&m, &t, 1);                            // Spitze (spitz) schliessen
+        if (t.radius < leaf_thr*1.7f) push_lp(&lp,&nlp,&lpcap, t.pos, t.dir);  // Laub an der Spitze
     }
 
     // --- Export: triangulieren, Normalen, TreeMesh ---
@@ -273,6 +284,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
         if (o[3]>=0) mb_tri(&mb, remap[o[0]], remap[o[2]], remap[o[3]]);
     }
     mb_finish(&mb, out);
+    out->leaf_pts = lp; out->leaf_pt_count = nlp/6;
 
     free(nrm); free(remap); free(m.v); free(m.f); free(m.dead); free(q.a);
 }

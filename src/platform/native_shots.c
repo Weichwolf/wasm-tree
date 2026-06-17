@@ -421,6 +421,86 @@ static void render_species(TreeRenderer* r, const char* only){
     }
 }
 
+// Backt eine Blatt-Atlaskarte: Blatt frontal-orthografisch -> RGBA (Albedo+Alpha),
+// als PNG (sp_<base>_card.png) gespeichert und als GL-Textur zurueckgegeben.
+static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char* base){
+    TreeMesh lm; leaf_build(lp,&lm);
+    unsigned char* nbuf=(unsigned char*)malloc((size_t)NMAP*NMAP*4);
+    leaf_bake_normalmap(lp,nbuf,NMAP,NMAP);
+    unsigned ntex=tr_make_texture(nbuf,NMAP,NMAP); free(nbuf);
+    TreeGPU lg; memset(&lg,0,sizeof(lg)); tr_upload(&lg,&lm);
+    int CW=256, CH=384;
+    float h=lm.bb_max.y-lm.bb_min.y, mxx=fmaxf(fabsf(lm.bb_min.x),fabsf(lm.bb_max.x));
+    float cy=(lm.bb_min.y+lm.bb_max.y)*0.5f, hh=h*0.56f, hw=mxx*1.15f;
+    float asp=(float)CW/CH; if(hw/hh<asp) hw=hh*asp; else hh=hw/asp;
+    float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+    m4_ortho(proj,-hw,hw,cy-hh,cy+hh,-2.0f,2.0f);
+    m4_lookat(view,v3(0,cy,1),v3(0,cy,0),v3(0,1,0));
+    m4_mul(mvp,proj,view);
+    glViewport(0,0,CW,CH); glClearColor(0,0,0,0);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float cam[3]={0,cy,1}; V3 ld=v3norm(v3(0.15f,0.4f,0.9f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw_leaf(r,&lg,ntex,0.10f,mvp,model,cam,light);     // Sommer
+    glFinish();
+    unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
+    glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
+    for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
+    char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_card.png",base);
+    png_write_rgba(path,fl,CW,CH);
+    unsigned tex=tr_make_texture(fl,CW,CH);
+    free(px);free(fl); glDeleteTextures(1,&ntex); tr_free_gpu(&lg); tree_mesh_free(&lm);
+    return tex;
+}
+
+// Baum (Rinde) + Laub-Karten-Krone in einer Ansicht.
+static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
+                            const TreeGPU* cards, unsigned card, float season,
+                            V3 ctr, float ext, float az_deg, const char* path, int W, int H){
+    float dist=ext/0.45f, az=az_deg*0.01745f, el=0.16f;
+    V3 eye=v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
+    float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+    m4_perspective(proj,0.7f,(float)W/(float)H,0.05f,dist*4.0f);
+    m4_lookat(view,eye,ctr,v3(0,1,0)); m4_mul(mvp,proj,view);
+    glViewport(0,0,W,H); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float st[3]={0.45f,0.62f,0.85f}, sb[3]={0.82f,0.86f,0.84f}; tr_sky(r,st,sb);
+    float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw(r,bark,bp,mvp,model,cam,light);
+    tr_draw_cards(r,cards,card,season,mvp,model,cam,light);
+    glFinish(); save_png(path,W,H);
+}
+
+static void render_canopy(TreeRenderer* r, const char* only){
+    DIR* dir=opendir("species"); if(!dir){ printf("kein species/\n"); return; }
+    TreeParams bp; neutral_params(&bp);
+    struct dirent* e; char path[320];
+    while((e=readdir(dir))){
+        const char* nm=e->d_name; int L=(int)strlen(nm);
+        if(L<6||strcmp(nm+L-5,".json")) continue;
+        char base[64]; int bl=L-5; if(bl>63)bl=63; memcpy(base,nm,bl); base[bl]=0;
+        if(only && strcmp(only,base)) continue;
+        snprintf(path,sizeof(path),"species/%s",nm);
+        MGParams mp; LeafParams lp; char common[96],botan[96];
+        if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))) continue;
+        TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
+        unsigned card=bake_leaf_card(r,&lp,base);
+        TreeMesh cm; canopy_build(m.leaf_pts,m.leaf_pt_count,0.035f,0.05f,mp.seed,&cm);
+        printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d\n",
+               base,common,m.leaf_pt_count,cm.leaf_icount/6,cm.leaf_icount/3);
+        TreeGPU bg; memset(&bg,0,sizeof(bg)); tr_upload(&bg,&m);
+        TreeGPU cg; memset(&cg,0,sizeof(cg)); tr_upload(&cg,&cm);
+        V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
+        float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
+        char out[340];
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,HD_W,HD_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,0.82f,ctr,ext,25.0f,out,HD_W,HD_H);
+        tr_free_gpu(&bg); tr_free_gpu(&cg); glDeleteTextures(1,&card);
+        tree_mesh_free(&m); tree_mesh_free(&cm);
+    }
+    closedir(dir);
+}
+
 int main(int argc, char** argv) {
     if (egl_up()) return 1;
     printf("GL: %s | %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
@@ -435,6 +515,7 @@ int main(int argc, char** argv) {
     if (only && strcmp(only, "four") == 0) { render_four(&r, seed); return 0; }
     if (only && strcmp(only, "wire") == 0) { render_wireframe_study(seed); return 0; }
     if (only && strcmp(only, "species") == 0) { render_species(&r, argc>2?argv[2]:0); return 0; }
+    if (only && strcmp(only, "canopy") == 0) { render_canopy(&r, argc>2?argv[2]:0); return 0; }
 
     printf("Generatoren: %d\n", tree_generator_count());
     char path[256];

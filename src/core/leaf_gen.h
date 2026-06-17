@@ -38,4 +38,10 @@ void leaf_build(const LeafParams* p, TreeMesh* out);   // fuellt leaf_v / leaf_i
 // a=Adern-Maske) in den UV-Raum des Blattmeshes. rgba muss W*H*4 Bytes haben.
 void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H);
 
+// Baut aus den Blatt-Ansatzpunkten (je 6 floats pos+dir) eine Krone aus
+// Karten-Quads (Leaf-Cards) ins leaf_v/leaf_i von out. Jede Karte traegt die
+// Blatt-Atlastextur; uv=(0,0)..(1,1), Normale = Auswaertsrichtung (Blob).
+void canopy_build(const float* leaf_pts, int npts, float card_w, float card_h,
+                  unsigned seed, TreeMesh* out);
+
 #endif

@@ -25,10 +25,13 @@ typedef struct {
     unsigned* bark_i;        // Indizes
     int       bark_icount;
 
-    float*    leaf_v;        // TREE_LEAF_FLOATS je Vertex
+    float*    leaf_v;        // TREE_LEAF_FLOATS je Vertex (Karten-Quads / Einzelblatt)
     int       leaf_vcount;
     unsigned* leaf_i;
     int       leaf_icount;
+
+    float*    leaf_pts;      // Blatt-Ansatzpunkte: je 6 floats pos(3) dir(3)
+    int       leaf_pt_count;
 
     TreeV3    bb_min, bb_max; // Bounding Box (fuer Kamera-Framing)
 } TreeMesh;

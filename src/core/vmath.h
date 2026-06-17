@@ -56,6 +56,11 @@ static inline void m4_perspective(float* m, float fovy, float asp, float zn, flo
     m[10] = (zf+zn)/(zn-zf); m[11] = -1.0f;
     m[14] = (2*zf*zn)/(zn-zf);
 }
+static inline void m4_ortho(float* m, float l, float r, float b, float t, float n, float f) {
+    for (int i = 0; i < 16; ++i) m[i] = 0;
+    m[0]=2.0f/(r-l); m[5]=2.0f/(t-b); m[10]=-2.0f/(f-n);
+    m[12]=-(r+l)/(r-l); m[13]=-(t+b)/(t-b); m[14]=-(f+n)/(f-n); m[15]=1.0f;
+}
 static inline void m4_lookat(float* m, V3 eye, V3 ctr, V3 up) {
     V3 f = v3norm(v3sub(ctr, eye));
     V3 s = v3norm(v3cross(f, up));

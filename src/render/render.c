@@ -129,6 +129,32 @@ static const char* LEAF_FS =
 "  o=vec4(col,1.0);\n"
 "}\n";
 
+// Laub-Karte: Atlastextur (Albedo+Alpha), Alpha-Test-Cutout, Blob-Normale,
+// saisonale Faerbung (Luminanz traegt das Aderdetail), Gegenlicht-Transluzenz.
+static const char* CARD_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
+"uniform sampler2D u_atlas; uniform vec3 u_cam; uniform vec3 u_light; uniform float u_season;\n"
+"float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
+"vec3 seasonCol(float s, float var){\n"
+"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n"
+"  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n"
+"  vec3 c = s<0.25 ? mix(c0,c1,s/0.25) : s<0.5 ? mix(c1,c2,(s-0.25)/0.25)\n"
+"        : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n"
+"  return c*(0.85+0.32*var); }\n"
+"void main(){\n"
+"  vec4 t=texture(u_atlas,v_uv);\n"
+"  if(t.a<0.5) discard;                          // Cutout\n"
+"  float g=dot(t.rgb,vec3(0.333));               // Luminanz = Aderdetail\n"
+"  vec3 N=normalize(v_nrm); vec3 V=normalize(u_cam-v_wpos); if(dot(N,V)<0.0)N=-N;\n"
+"  vec3 L=normalize(u_light);\n"
+"  float diff=max(dot(N,L),0.0), trans=pow(max(dot(-V,L),0.0),3.0);\n"
+"  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
+"  vec3 base=seasonCol(u_season,var)*clamp(g*2.2,0.3,1.6);\n"
+"  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
+"  col=pow(col,vec3(0.4545)); o=vec4(col,1.0);\n"
+"}\n";
+
 // ============================================================================
 static unsigned compile(unsigned type, const char* src) {
     unsigned s = glCreateShader(type);
@@ -172,8 +198,32 @@ int tr_init(TreeRenderer* r) {
     r->u_l_nmap   = glGetUniformLocation(r->leaf_prog, "u_nmap");
     r->u_l_season = glGetUniformLocation(r->leaf_prog, "u_season");
 
+    r->card_prog  = linkp(LEAF_VS, CARD_FS);
+    r->u_c_mvp    = glGetUniformLocation(r->card_prog, "u_mvp");
+    r->u_c_model  = glGetUniformLocation(r->card_prog, "u_model");
+    r->u_c_cam    = glGetUniformLocation(r->card_prog, "u_cam");
+    r->u_c_light  = glGetUniformLocation(r->card_prog, "u_light");
+    r->u_c_atlas  = glGetUniformLocation(r->card_prog, "u_atlas");
+    r->u_c_season = glGetUniformLocation(r->card_prog, "u_season");
+
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
+}
+
+void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,
+                   const float* mvp, const float* model, const float cam[3], const float light[3]) {
+    if (g->leaf_icount<=0) return;
+    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glUseProgram(r->card_prog);
+    glUniformMatrix4fv(r->u_c_mvp,1,GL_FALSE,mvp);
+    glUniformMatrix4fv(r->u_c_model,1,GL_FALSE,model);
+    glUniform3fv(r->u_c_cam,1,cam); glUniform3fv(r->u_c_light,1,light);
+    glUniform1f(r->u_c_season,season);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
+    glUniform1i(r->u_c_atlas,0);
+    glBindVertexArray(g->leaf_vao);
+    glDrawElements(GL_TRIANGLES,g->leaf_icount,GL_UNSIGNED_INT,0);
+    glBindVertexArray(0);
 }
 
 unsigned tr_make_texture(const unsigned char* rgba, int w, int h) {

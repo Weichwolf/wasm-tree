@@ -165,11 +165,15 @@ void tree_normalize(TreeMesh* m) {
         float* v=&m->leaf_v[i*TREE_LEAF_FLOATS];
         v[0]=(v[0]-cx)*s; v[1]=(v[1]-y0)*s; v[2]=(v[2]-cz)*s;
     }
+    for (int i=0;i<m->leaf_pt_count;++i){       // Blatt-Ansatzpunkte mitskalieren
+        float* v=&m->leaf_pts[i*6];
+        v[0]=(v[0]-cx)*s; v[1]=(v[1]-y0)*s; v[2]=(v[2]-cz)*s;   // dir (v[3..5]) bleibt
+    }
     m->bb_min=(TreeV3){(mn.x-cx)*s,0.0f,(mn.z-cz)*s};
     m->bb_max=(TreeV3){(mx.x-cx)*s,(mx.y-y0)*s,(mx.z-cz)*s};
 }
 
 void tree_mesh_free(TreeMesh* m) {
-    free(m->bark_v); free(m->bark_i); free(m->leaf_v); free(m->leaf_i);
+    free(m->bark_v); free(m->bark_i); free(m->leaf_v); free(m->leaf_i); free(m->leaf_pts);
     memset(m, 0, sizeof(*m));
 }
