@@ -165,7 +165,7 @@ void mg_build(const MGParams* p, TreeMesh* out){
     GMesh m; memset(&m,0,sizeof(m));
     Rng rng; rng_seed(&rng, p->seed);
     float* lp=NULL; int nlp=0, lpcap=0;          // Blatt-Ansatzpunkte
-    float leaf_thr = p->twig_radius*3.5f;        // Blaetter auf duennen Trieben
+    float leaf_thr = p->twig_radius*5.5f;        // Blaetter auf duennen Trieben (dichter)
 
     // --- Samen: Basisring + Bodenkappe ---
     int K=p->trunk_sides; if(K>MAXK)K=MAXK;

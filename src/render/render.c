@@ -150,7 +150,8 @@ static const char* CARD_FS =
 "  vec3 L=normalize(u_light);\n"
 "  float diff=max(dot(N,L),0.0), trans=pow(max(dot(-V,L),0.0),3.0);\n"
 "  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
-"  vec3 base=seasonCol(u_season,var)*clamp(g*2.2,0.3,1.6);\n"
+"  float sv=clamp(u_season + (var-0.5)*0.38, 0.0, 1.0);   // Saison pro Blatt streuen\n"
+"  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6);\n"
 "  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
 "  col=pow(col,vec3(0.4545)); o=vec4(col,1.0);\n"
 "}\n";

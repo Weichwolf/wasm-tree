@@ -11,6 +11,7 @@ void leaf_default(LeafParams* p){
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
+    p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3;
 }
 
 static float profile_w(const LeafParams* p, float t);   // weiter unten definiert
@@ -191,7 +192,7 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
             float x=rng_pm(&rng)*1.05f, y=(p->kind==LEAF_PALMATE)?rng_pm(&rng)*1.05f:rng_f(&rng);
             if (leaf_inside(p,x,y)){ gx[ng]=x; gy[ng]=y; ng++; }
         }
-        float maxd=0.135f;
+        float maxd=0.155f;
         for (int i=0;i<ng;++i) for(int j=i+1;j<ng;++j){
             float dx=gx[j]-gx[i], dy=gy[j]-gy[i], d2=dx*dx+dy*dy;
             if (d2>maxd*maxd) continue;
@@ -199,15 +200,27 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
             int ok=1;                                  // Gabriel: kein Punkt im Kreis ueber ij
             for (int k=0;k<ng;++k){ if(k==i||k==j) continue;
                 float ex=gx[k]-mx, ey=gy[k]-my; if(ex*ex+ey*ey<r2){ ok=0; break; } }
-            if (ok) RASTER_SEG(gx[i],gy[i],gx[j],gy[j], 0.0035f, 0.17f);
+            if (ok) RASTER_SEG(gx[i],gy[i],gx[j],gy[j], 0.0035f, 0.09f);
         }
         free(gx); free(gy);
+    }
+    // Hoehenfeld leicht glaetten (gegen kantiges/crunchy Netz).
+    {
+        float* tmp=(float*)malloc(sizeof(float)*G*G);
+        for (int gy=0;gy<G;++gy) for(int gx=0;gx<G;++gx){
+            float s=0; int n=0;
+            for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
+                int yy=gy+dy,xx=gx+dx; if(xx<0||yy<0||xx>=G||yy>=G)continue;
+                s+=HB[yy*G+xx]; n++; }
+            tmp[gy*G+gx]=s/n;
+        }
+        memcpy(HB,tmp,sizeof(float)*G*G); free(tmp);
     }
     #undef HX
     #undef HY
     #undef RASTER_SEG
     // Aus dem Hoehenfeld die Normalmap im UV-Raum backen.
-    float du=1.0f/W, dv=1.0f/H, S=5.0f;
+    float du=1.0f/W, dv=1.0f/H, S=3.4f;
     for (int y=0;y<H;++y){ float v=(y+0.5f)*dv;
         for (int x=0;x<W;++x){ float u=(x+0.5f)*du;
             float hl=sampleHB(HB,G,x0,x1,y0,y1,p,u-du,v), hr=sampleHB(HB,G,x0,x1,y0,y1,p,u+du,v);
@@ -359,21 +372,40 @@ static void build_palmate(MeshBuilder* mb, const LeafParams* p){
     free(pos);free(nrm);free(uu);free(vv);free(idx);
 }
 
+// Nadel-„Karte": ein benadelter Kurztrieb (Bottlebrush) statt einer Einzelnadel.
+static void build_needle_shoot(MeshBuilder* mb, const LeafParams* p){
+    float L=p->length; int N=(int)(L/0.045f); if(N<10)N=10; if(N>46)N=46;
+    float nl=L*0.30f, nw=fmaxf(p->needle_width*0.6f, 0.012f);
+    Rng rng; rng_seed(&rng, 99u);
+    for (int i=0;i<N;++i){
+        float t=(float)(i+1)/(N+1), y=t*L; int side=(i%2)?1:-1;
+        V3 dir=v3norm(v3(side*0.85f + rng_pm(&rng)*0.1f, 0.55f + rng_pm(&rng)*0.1f, 0));
+        V3 base=v3(0,y,0);
+        V3 tip=v3add(base, v3scale(dir, nl*(0.8f+0.4f*rng_f(&rng))));
+        V3 perp=v3norm(v3(dir.y,-dir.x,0)); perp=v3scale(perp,nw);
+        unsigned a=mb_lvert(mb, v3sub(base,perp), v3(0,0,1), 0.0f, t);
+        unsigned b=mb_lvert(mb, v3add(base,perp), v3(0,0,1), 1.0f, t);
+        unsigned c=mb_lvert(mb, tip,             v3(0,0,1), 0.5f, t);
+        mb_ltri(mb,a,b,c);
+    }
+}
+
 void leaf_build(const LeafParams* p, TreeMesh* out){
     MeshBuilder mb; mb_init(&mb);
-    if (p->kind==LEAF_PALMATE) build_palmate(&mb,p);
-    else                       build_blade(&mb,p,v3(0,0,0),0.0f,1.0f);
+    if      (p->kind==LEAF_PALMATE) build_palmate(&mb,p);
+    else if (p->kind==LEAF_NEEDLE)  build_needle_shoot(&mb,p);
+    else                            build_blade(&mb,p,v3(0,0,0),0.0f,1.0f);
     mb_finish(&mb,out);
 }
 
 void canopy_build(const float* lp, int npts, float card_w, float card_h,
-                  unsigned seed, TreeMesh* out){
+                  int ncards, unsigned seed, TreeMesh* out){
     MeshBuilder mb; mb_init(&mb);
     Rng rng; rng_seed(&rng, seed?seed:1);
+    if (ncards<1) ncards=1;
     for (int i=0;i<npts;++i){
         V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
         V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
-        int ncards = 2;
         for (int c=0;c<ncards;++c){
             // Auswaertsrichtung mit Streuung
             V3 jit=v3(rng_pm(&rng),rng_pm(&rng)*0.4f+0.3f,rng_pm(&rng));

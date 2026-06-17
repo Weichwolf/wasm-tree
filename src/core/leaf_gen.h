@@ -29,6 +29,9 @@ typedef struct {
     int   vein_count;     // Anzahl Seitenadern je Seite
     float vein_angle;     // Grad: Abzweigwinkel der Seitenadern von der Mittelrippe
     float vein_strength;  // Staerke der Seitenadern
+    // Krone (Leaf-Cards), relativ zur normalisierten Baumhoehe (=1)
+    float card_w, card_h; // Kartengroesse
+    int   cards_per_point;// Karten je Blatt-Ansatzpunkt
 } LeafParams;
 
 void leaf_default(LeafParams* p);
@@ -42,6 +45,6 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
 // Karten-Quads (Leaf-Cards) ins leaf_v/leaf_i von out. Jede Karte traegt die
 // Blatt-Atlastextur; uv=(0,0)..(1,1), Normale = Auswaertsrichtung (Blob).
 void canopy_build(const float* leaf_pts, int npts, float card_w, float card_h,
-                  unsigned seed, TreeMesh* out);
+                  int cards_per_point, unsigned seed, TreeMesh* out);
 
 #endif

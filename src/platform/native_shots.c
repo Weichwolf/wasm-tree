@@ -343,6 +343,9 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp,
         lp->palmate_lobes=(int)json_num(&d,"leaf_palmate_lobes",lp->palmate_lobes);
         lp->palmate_spread=json_num(&d,"leaf_palmate_spread",lp->palmate_spread);
         lp->needle_width =json_num(&d,"leaf_needle_width",lp->needle_width);
+        lp->card_w       =json_num(&d,"leaf_card_w",lp->card_w);
+        lp->card_h       =json_num(&d,"leaf_card_h",lp->card_h);
+        lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);
     }
     return 0;
 }
@@ -484,7 +487,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))) continue;
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         unsigned card=bake_leaf_card(r,&lp,base);
-        TreeMesh cm; canopy_build(m.leaf_pts,m.leaf_pt_count,0.035f,0.05f,mp.seed,&cm);
+        TreeMesh cm; canopy_build(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,mp.seed,&cm);
         printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d\n",
                base,common,m.leaf_pt_count,cm.leaf_icount/6,cm.leaf_icount/3);
         TreeGPU bg; memset(&bg,0,sizeof(bg)); tr_upload(&bg,&m);
