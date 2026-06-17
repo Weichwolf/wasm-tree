@@ -681,6 +681,7 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     unsigned rs = seed?seed:1234u;
     #define FRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
     int cL0=0,cL1=0,cIM=0;
+    float* impinst=(float*)malloc((size_t)Gx*Gz*5*sizeof(float));   // ferne Baeume sammeln
     for(int gz=Gz-1; gz>=0; --gz){               // hinten zuerst
       for(int gx=0; gx<Gx; ++gx){
         float jx=(FRND-0.5f)*0.7f, jz=(FRND-0.5f)*0.7f;
@@ -696,20 +697,20 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
             tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
             tr_draw_cards_inst(r,&cg1,card,SEASON_SUMMER,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
         } else {
-            V3 wc=v3(tx+sc*ctr.x, sc*ctr.y, tz+sc*ctr.z);
-            float center[3]={wc.x,wc.y,wc.z}, size[2]={sc*ext*2.04f,sc*ext*2.04f};
-            V3 vd=v3norm(v3sub(eye,wc)); V3 cr=v3norm(v3cross(v3(0,1,0),vd));
-            float viewd[3]={vd.x,vd.y,vd.z}, cR[3]={cr.x,cr.y,cr.z}, cU[3]={0,1,0};
-            tr_draw_impostor(r,imp,N,center,size,viewd,vp,cR,cU); cIM++;
+            float* o=&impinst[cIM*5];
+            o[0]=tx+sc*ctr.x; o[1]=sc*ctr.y; o[2]=tz+sc*ctr.z;
+            o[3]=sc*ext*2.04f; o[4]=sc*ext*2.04f; cIM++;
         }
       }
     }
     #undef FRND
+    tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);   // alle Impostoren: 1 Draw Call
+    free(impinst);
     glFinish();
     snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
     save_png(path,W,H);
-    int dc=cL0*2+cL1*2+cIM;
-    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
+    int dc=cL0*2+cL1*2+1;   // Nah/Mittel je 2 Draws, ALLE Impostoren = 1 Draw Call
+    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (Impostoren in 1 instanced Draw; LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
            sp,Gx*Gz,cL0,cL1,cIM,dc,n0,n1);
     printf("  -> %s\n",path);
 

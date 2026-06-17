@@ -259,6 +259,31 @@ static const char* IMPOSTOR_FS =
 "  vec4 t=texture(u_atlas,uv); if(t.a<0.22) discard;\n"
 "  o=vec4(t.rgb,1.0); }\n";
 
+// Instanzierte Impostoren: ein Draw Call fuer den ganzen Wald. Billboard (Y-Achse)
+// + Octahedral-Zelle werden je Instanz aus u_cam und i_center/i_size berechnet.
+static const char* IMPOSTOR_INST_VS =
+"#version 300 es\n"
+"layout(location=0) in vec3 i_center;\n"
+"layout(location=1) in vec2 i_size;\n"
+"uniform mat4 u_vp; uniform vec3 u_cam;\n"
+"out vec2 v_uv; out vec3 v_view;\n"
+"const vec2 Q[6]=vec2[6](vec2(-0.5,-0.5),vec2(0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,0.5));\n"
+"void main(){ vec2 q=Q[gl_VertexID];\n"
+"  vec3 vd=normalize(u_cam - i_center);\n"
+"  vec3 right=normalize(cross(vec3(0,1,0), vd));\n"
+"  vec3 wp=i_center + right*(q.x*i_size.x) + vec3(0,1,0)*(q.y*i_size.y);\n"
+"  v_uv=q+0.5; v_view=vd; gl_Position=u_vp*vec4(wp,1.0); }\n";
+static const char* IMPOSTOR_INST_FS =
+"#version 300 es\nprecision highp float;\n"
+"in vec2 v_uv; in vec3 v_view; out vec4 o; uniform sampler2D u_atlas; uniform float u_N;\n"
+"vec2 hemiOctEnc(vec3 n){ n/=(abs(n.x)+abs(n.y)+abs(n.z)); return vec2(n.x+n.z,n.x-n.z)*0.5+0.5; }\n"
+"void main(){ vec3 vd=normalize(v_view); vd.y=max(vd.y,0.03);\n"
+"  vec2 oc=clamp(hemiOctEnc(vd),0.0,0.999);\n"
+"  vec2 cell=floor(oc*u_N);\n"
+"  vec2 uv=(cell + clamp(v_uv,0.003,0.997))/u_N;\n"
+"  vec4 t=texture(u_atlas,uv); if(t.a<0.22) discard;\n"
+"  o=vec4(t.rgb,1.0); }\n";
+
 // ============================================================================
 static unsigned compile(unsigned type, const char* src) {
     unsigned s = glCreateShader(type);
@@ -339,6 +364,12 @@ int tr_init(TreeRenderer* r) {
     r->u_im_view   = glGetUniformLocation(r->impostor_prog, "u_view");
     r->u_im_N      = glGetUniformLocation(r->impostor_prog, "u_N");
 
+    r->impostor_inst_prog = linkp(IMPOSTOR_INST_VS, IMPOSTOR_INST_FS);
+    r->u_imi_vp    = glGetUniformLocation(r->impostor_inst_prog, "u_vp");
+    r->u_imi_cam   = glGetUniformLocation(r->impostor_inst_prog, "u_cam");
+    r->u_imi_atlas = glGetUniformLocation(r->impostor_inst_prog, "u_atlas");
+    r->u_imi_N     = glGetUniformLocation(r->impostor_inst_prog, "u_N");
+
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
 }
@@ -356,6 +387,27 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
     glBindVertexArray(r->dummy_vao);
     glDrawArrays(GL_TRIANGLES,0,6);
     glBindVertexArray(0);
+}
+
+// Alle Impostoren eines Atlas in EINEM instanced Draw Call. inst = je Baum
+// [cx,cy,cz, sx,sy] (5 floats). Billboard/Zelle werden im Shader berechnet.
+void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
+                             const float* inst, int count, const float* vp, const float cam[3]){
+    if (count<=0) return;
+    unsigned vao,vbo; glGenVertexArrays(1,&vao); glBindVertexArray(vao);
+    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
+    glBufferData(GL_ARRAY_BUFFER,(long)count*5*sizeof(float),inst,GL_STATIC_DRAW);
+    int st=5*sizeof(float);
+    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);     glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
+    glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,st,(void*)(3*4)); glEnableVertexAttribArray(1); glVertexAttribDivisor(1,1);
+    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glUseProgram(r->impostor_inst_prog);
+    glUniformMatrix4fv(r->u_imi_vp,1,GL_FALSE,vp);
+    glUniform3fv(r->u_imi_cam,1,cam); glUniform1f(r->u_imi_N,(float)N);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas); glUniform1i(r->u_imi_atlas,0);
+    glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
+    glBindVertexArray(0);
+    glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
 }
 
 CardInstances tr_upload_instances(const float* inst, int count){
