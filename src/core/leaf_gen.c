@@ -305,9 +305,10 @@ static void build_blade(MeshBuilder* mb, const LeafParams* p, V3 base,
         float w = profile_w(p,t) * L;
         float z = -p->curve*L*t*t;                    // Laengskruemmung
         float fz= p->fold*w;                          // Randanhebung (Rinne)
-        // Asymmetrische Basis (Ulme): nahe der Basis eine Seite voller/hoeher.
-        float skf = p->base_skew * (1.0f-t)*(1.0f-t);
-        float wl = w*(1.0f+skf), wr = w*(1.0f-skf);
+        // Asymmetrische Basis (Ulme): untere Blatthaelfte einseitig voller (schiefe
+        // Basis). Wirkt bis zur Blattmitte, damit es im Render deutlich liest.
+        float skf = p->base_skew * (1.0f-t);
+        float wl = w*(1.0f+skf*0.9f), wr = w*(1.0f-skf*0.9f);
         V3 c  = v3add(base, v3add(v3scale(dir, t*L), v3(0,0,z)));
         int b3=i*3;
         pos[b3+0]=v3add(c, v3add(v3scale(side,-wl), v3(0,0,fz))); uu[b3+0]=0.0f;
