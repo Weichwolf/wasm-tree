@@ -55,17 +55,17 @@ fetch('/assets/shots/species_index.json?t='+T)
         `<div class="imgs two">`+
           `<img loading="lazy" src="${url('canopy')}">`+
           `<img loading="lazy" src="${url('canopy_autumn_hd')}"></div>`+
-        `<div class="lbl">Struktur · Blatt · Aderung (Normalmap)</div>`+
+        `<div class="lbl">Struktur · Blatt · Impostor (Fern-LOD, 1 Quad)</div>`+
         `<div class="imgs three">`+
           `<img loading="lazy" src="${url('a')}">`+
           `<img loading="lazy" src="${url('leaf')}">`+
-          `<img loading="lazy" src="${url('nmap')}"></div>`;
+          `<img loading="lazy" src="${url('impostor')}"></div>`;
       const im = d.querySelectorAll('img');
       im[0].onclick = () => open_hd(url('canopy_hd'), cap+' · belaubt (Sommer)');
       im[1].onclick = () => open_hd(url('canopy_autumn_hd'), cap+' · belaubt (Herbst)');
       im[2].onclick = () => open_hd(url('a_hd'), cap+' · Struktur');
       im[3].onclick = () => open_hd(url('leaf_hd'), cap+' · Blatt');
-      im[4].onclick = () => open_hd(url('nmap'), cap+' · Normalmap (Aderung)');
+      im[4].onclick = () => open_hd(url('impostor'), cap+' · Octahedral-Impostor (LOD2)');
       g.appendChild(d);
     }
     if(!list.length) g.textContent='keine Arten im Manifest';

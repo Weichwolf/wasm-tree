@@ -28,6 +28,8 @@
 #define FBO_W HD_W
 #define FBO_H HD_H
 #define NMAP 512
+#define SEASON_SUMMER 0.10f
+#define SEASON_AUTUMN 0.82f
 
 static EGLDisplay g_dpy; static EGLContext g_ctx;
 
@@ -536,13 +538,13 @@ static void render_canopy(TreeRenderer* r, const char* only){
         V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
         float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
         char out[340];
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,0.10f,ctr,ext,25.0f,out,HD_W,HD_H);
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,0.82f,ctr,ext,25.0f,out,HD_W,HD_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,HD_W,HD_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_AUTUMN,ctr,ext,25.0f,out,HD_W,HD_H);
 
         // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
         int N=8, cell=128;
-        unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,0.10f,ctr,ext,N,cell,base);
+        unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,N,cell,base);
         {
             float dist=ext/0.45f, az=25.0f*0.01745f, el=0.16f;
             V3 eye=v3add(ctr,v3(cosf(el)*sinf(az)*dist,sinf(el)*dist,cosf(el)*cosf(az)*dist));
