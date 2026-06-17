@@ -51,18 +51,20 @@ fetch('/assets/shots/species_index.json?t='+T)
       const cap = `${s.common} — ${s.botanical}`;
       const url = n => `/assets/shots/sp_${s.key}_${n}.png?t=${T}`;
       d.innerHTML = `<h2>${s.common||s.key}</h2><div class="bot">${s.botanical||''}</div>`+
+        `<div class="lbl">Belaubt · Sommer / Herbst (Leaf-Cards)</div>`+
         `<div class="imgs two">`+
-          `<img loading="lazy" src="${url('a')}"><img loading="lazy" src="${url('b')}"></div>`+
-        `<div class="lbl">Blatt · Sommer / Herbst / Normalmap</div>`+
+          `<img loading="lazy" src="${url('canopy')}">`+
+          `<img loading="lazy" src="${url('canopy_autumn_hd')}"></div>`+
+        `<div class="lbl">Struktur · Blatt · Aderung (Normalmap)</div>`+
         `<div class="imgs three">`+
+          `<img loading="lazy" src="${url('a')}">`+
           `<img loading="lazy" src="${url('leaf')}">`+
-          `<img loading="lazy" src="${url('leaf_autumn')}">`+
           `<img loading="lazy" src="${url('nmap')}"></div>`;
       const im = d.querySelectorAll('img');
-      im[0].onclick = () => open_hd(url('a_hd'), cap);
-      im[1].onclick = () => open_hd(url('b_hd'), cap);
-      im[2].onclick = () => open_hd(url('leaf_hd'), cap+' · Blatt (Sommer)');
-      im[3].onclick = () => open_hd(url('leaf_autumn_hd'), cap+' · Blatt (Herbst)');
+      im[0].onclick = () => open_hd(url('canopy_hd'), cap+' · belaubt (Sommer)');
+      im[1].onclick = () => open_hd(url('canopy_autumn_hd'), cap+' · belaubt (Herbst)');
+      im[2].onclick = () => open_hd(url('a_hd'), cap+' · Struktur');
+      im[3].onclick = () => open_hd(url('leaf_hd'), cap+' · Blatt');
       im[4].onclick = () => open_hd(url('nmap'), cap+' · Normalmap (Aderung)');
       g.appendChild(d);
     }
