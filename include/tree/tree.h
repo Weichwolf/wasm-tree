@@ -50,6 +50,7 @@ typedef struct {
     float leaf_color[3];        // multiplikative Blatt-Toenung (1,1,1 = neutral)
     float wind_amp;             // Wind-Auslenkung der Laubkarten (0 = still)
     float wind_freq;            // Wind-Frequenz
+    int   evergreen;            // 1 = immergruen (keine Herbstfaerbung)
 } TreeParams;
 
 void tree_mesh_free(TreeMesh* m);

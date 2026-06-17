@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 CC=${CC:-gcc}
 SRC=(src/core/mesh.c
-     src/core/mesh_grow.c src/core/leaf_gen.c
+     src/core/mesh_grow.c src/core/leaf_gen.c src/core/species.c
      src/render/render.c src/platform/native_shots.c)
 
 $CC -O2 -g -std=c11 -Wall -Wno-unused-function \

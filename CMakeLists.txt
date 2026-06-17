@@ -16,6 +16,8 @@ add_executable(index
     src/platform/wasm_app.c
     src/core/mesh.c
     src/core/mesh_grow.c
+    src/core/leaf_gen.c
+    src/core/species.c
     src/render/render.c)
 
 target_include_directories(index PRIVATE
