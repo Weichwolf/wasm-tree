@@ -687,6 +687,21 @@ static void model_trs(float* m, float tx, float ty, float tz, float yaw, float s
     m[12]=tx; m[13]=ty; m[14]=tz; m[15]=1;
 }
 
+// Haengt die Karten EINES Baums (lokal) baum-transformiert (Offset/Yaw/Scale) an
+// einen gemeinsamen Instanzpuffer an -> alle Baeume einer LOD-Stufe in 1 Draw.
+static void append_cards(float* dst, int* dn, const float* src, int n,
+                         float tx, float tz, float yaw, float sc){
+    float c=cosf(yaw), s=sinf(yaw);
+    for(int i=0;i<n;++i){
+        const float* in=&src[i*12]; float* o=&dst[(*dn)*12]; (*dn)++;
+        float px=in[0],py=in[1],pz=in[2];
+        o[0]=tx+sc*(c*px+s*pz); o[1]=sc*py; o[2]=tz+sc*(-s*px+c*pz);   // pos (R*sc*p+t)
+        o[3]=c*in[3]+s*in[5]; o[4]=in[4]; o[5]=-s*in[3]+c*in[5];        // up-Richtung (R)
+        o[6]=c*in[6]+s*in[8]; o[7]=in[7]; o[8]=-s*in[6]+c*in[8];        // Normale (R)
+        o[9]=in[9]*sc; o[10]=in[10]*sc; o[11]=in[11];                   // size*sc, phase
+    }
+}
+
 // Wald-Demo: viele Baeume mit distanzbasierter LOD-Auswahl auf einer Bodenebene.
 // Nah = Rinde + volle Karten (LOD0); mittel = reduzierte Karten (LOD1);
 // fern = Octahedral-Impostor (1 Billboard). Beweist, dass die LOD-Kette skaliert.
@@ -704,14 +719,14 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     float* in0; int n0; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&in0,&n0);
     int b1=lp.card_budget/3; if(b1<64)b1=64;
     float* in1; int n1; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w*1.6f,lp.card_h*1.6f,1,b1,lp.kind,mp.seed,&in1,&n1);
-    CardInstances cg0=tr_upload_instances(in0,n0); free(in0);
-    CardInstances cg1=tr_upload_instances(in1,n1); free(in1);
 
     V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
     float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
     int N=8, cell=256;
     float summer_s = (lp.kind==LEAF_NEEDLE) ? 0.0f : SEASON_SUMMER;   // Koniferen tief immergruen
-    unsigned imp=bake_impostor(r,&bg,&bp,&cg0,card,summer_s,ctr,ext,N,cell,sp);
+    unsigned imp;
+    { CardInstances cgb=tr_upload_instances(in0,n0);                  // cg nur fuer den Impostor-Bake
+      imp=bake_impostor(r,&bg,&bp,&cgb,card,summer_s,ctr,ext,N,cell,sp); tr_free_instances(&cgb); }
 
     int W=HD_W,H=HD_H;
     glBindFramebuffer(GL_FRAMEBUFFER,g_main_fbo);
@@ -727,49 +742,55 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.45f,0.85f,0.4f)); float light[3]={ld.x,ld.y,ld.z};
     tr_ground(r,vp,cam,sb);
 
+    // Pass 1: jeden Baum klassifizieren (LOD nach Distanz), Transform speichern.
+    int total=Gx*Gz;
+    struct TInst { float tx,tz,yaw,sc; int lod; }* tr=malloc((size_t)total*sizeof(*tr));
     unsigned rs = seed?seed:1234u;
     #define FRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
-    int cL0=0,cL1=0,cIM=0;
-    int total=Gx*Gz;
-    float* impinst =(float*)malloc((size_t)total*5*sizeof(float));   // ferne Baeume
-    float* bark0   =(float*)malloc((size_t)total*5*sizeof(float));   // LOD0-Rinde
-    float* bark1   =(float*)malloc((size_t)total*5*sizeof(float));   // LOD1-Rinde
-    for(int gz=Gz-1; gz>=0; --gz){               // hinten zuerst
-      for(int gx=0; gx<Gx; ++gx){
+    int cL0=0,cL1=0,cIM=0, nt=0;
+    for(int gz=Gz-1; gz>=0; --gz) for(int gx=0; gx<Gx; ++gx){   // hinten zuerst
         float jx=(FRND-0.5f)*0.7f, jz=(FRND-0.5f)*0.7f;
         float tx=x0+gx*S+jx, tz=zNear - gz*S + jz;
         float yaw=FRND*6.2831853f, sc=0.85f+FRND*0.4f;
-        float model[16]; model_trs(model,tx,0.0f,tz,yaw,sc);
-        float worldMvp[16]; m4_mul(worldMvp,vp,model);
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
-        if(dist<8.0f){
-            float* o=&bark0[cL0*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc;
-            tr_draw_cards_inst(r,&cg0,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL0++;
-        } else if(dist<16.0f){
-            float* o=&bark1[cL1*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc;
-            tr_draw_cards_inst(r,&cg1,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
-        } else {
-            float* o=&impinst[cIM*5];
-            o[0]=tx+sc*ctr.x; o[1]=sc*ctr.y; o[2]=tz+sc*ctr.z;
-            o[3]=sc*ext*2.04f; o[4]=sc*ext*2.04f; cIM++;
-        }
-      }
+        int lod = dist<8.0f?0 : dist<16.0f?1 : 2;
+        tr[nt].tx=tx;tr[nt].tz=tz;tr[nt].yaw=yaw;tr[nt].sc=sc;tr[nt].lod=lod; nt++;
+        if(lod==0)cL0++; else if(lod==1)cL1++; else cIM++;
     }
     #undef FRND
-    tr_draw_bark_batch(r,&bg,&bp,bark0,cL0,vp,cam,light);  // LOD0-Rinde: 1 Draw
-    tr_draw_bark_batch(r,&bg,&bp,bark1,cL1,vp,cam,light);  // LOD1-Rinde: 1 Draw
-    tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);   // alle Impostoren: 1 Draw
-    free(impinst); free(bark0); free(bark1);
+    // Pass 2: Rinde-, Karten- und Impostor-Instanzen baumuebergreifend sammeln.
+    float* bark0=malloc((size_t)(cL0?cL0:1)*5*sizeof(float));
+    float* bark1=malloc((size_t)(cL1?cL1:1)*5*sizeof(float));
+    float* impinst=malloc((size_t)(cIM?cIM:1)*5*sizeof(float));
+    float* big0=malloc((size_t)(cL0?cL0:1)*n0*12*sizeof(float));   // alle LOD0-Karten
+    float* big1=malloc((size_t)(cL1?cL1:1)*n1*12*sizeof(float));   // alle LOD1-Karten
+    int b0=0,b1c=0,im=0,dn0=0,dn1=0;
+    for(int i=0;i<nt;++i){
+        float tx=tr[i].tx,tz=tr[i].tz,yaw=tr[i].yaw,sc=tr[i].sc;
+        if(tr[i].lod==0){ float* o=&bark0[b0*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc; b0++;
+                          append_cards(big0,&dn0,in0,n0,tx,tz,yaw,sc); }
+        else if(tr[i].lod==1){ float* o=&bark1[b1c*5]; o[0]=tx;o[1]=0;o[2]=tz;o[3]=yaw;o[4]=sc; b1c++;
+                          append_cards(big1,&dn1,in1,n1,tx,tz,yaw,sc); }
+        else { float* o=&impinst[im*5]; o[0]=tx+sc*ctr.x;o[1]=sc*ctr.y;o[2]=tz+sc*ctr.z;
+               o[3]=sc*ext*2.04f;o[4]=sc*ext*2.04f; im++; }
+    }
+    float I[16]; m4_identity(I);                              // Karten sind bereits welt-transformiert
+    tr_draw_bark_batch(r,&bg,&bp,bark0,cL0,vp,cam,light);     // LOD0-Rinde: 1 Draw
+    { CardInstances b=tr_upload_instances(big0,dn0); tr_draw_cards_inst(r,&b,card,summer_s,0.0f,bp.leaf_color,vp,I,cam,light); tr_free_instances(&b); } // LOD0-Kronen: 1 Draw
+    tr_draw_bark_batch(r,&bg,&bp,bark1,cL1,vp,cam,light);     // LOD1-Rinde: 1 Draw
+    { CardInstances b=tr_upload_instances(big1,dn1); tr_draw_cards_inst(r,&b,card,summer_s,0.0f,bp.leaf_color,vp,I,cam,light); tr_free_instances(&b); } // LOD1-Kronen: 1 Draw
+    tr_draw_impostors_batch(r,imp,N,impinst,cIM,vp,cam);      // alle Impostoren: 1 Draw
+    free(tr); free(impinst); free(bark0); free(bark1); free(big0); free(big1); free(in0); free(in1);
     glFinish();
     snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
     save_png(path,W,H);
-    int dc=2 + cL0 + cL1 + 1;   // Rinde LOD0/LOD1 je 1 Draw, Kronen je Baum 1, Impostoren 1
-    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (Rinde+Impostoren instanced; LOD0-Krone=%d Karten/Baum, LOD1=%d)\n",
+    int dc=2 /*sky+ground*/ + 2 + 2 + 1;   // Rinde x2, Kronen x2, Impostoren x1 -> alles instanziert
+    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (ALLE LODs baumuebergreifend instanziert; LOD0=%d Karten/Baum, LOD1=%d)\n",
            sp,total,cL0,cL1,cIM,dc,n0,n1);
     printf("  -> %s\n",path);
 
     glDeleteTextures(1,&imp); glDeleteTextures(1,&card);
-    tr_free_gpu(&bg); tr_free_instances(&cg0); tr_free_instances(&cg1); tree_mesh_free(&m);
+    tr_free_gpu(&bg); tree_mesh_free(&m);
 }
 
 int main(int argc, char** argv) {
