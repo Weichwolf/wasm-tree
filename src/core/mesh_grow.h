@@ -34,6 +34,8 @@ typedef struct {
     int   whorl_count;     // 0 = spiralig/wechselstaendig; >0 = N Aeste je Quirl (Nadelbaeume)
     int   whorl_spacing;   // Stammschritte zwischen zwei Astquirlen
     float foliage_factor;  // Laub-Ansatz ab Radius < twig_radius*foliage_factor
+    int   foliage_on_leader; // 1 = auch der duenne Leittrieb (Ordnung 0) traegt Laub
+                             //     (Nadelbaeume: benadelter Wipfel statt nackter Spiess)
 } MGParams;
 
 void mg_default(MGParams* p);

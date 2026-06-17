@@ -27,7 +27,7 @@
   "branch_up_bias": -0.04,
   "conical": 0.85,
   "whorl_count": 5, "whorl_spacing": 3,
-  "foliage_factor": 9.5,
+  "foliage_factor": 9.5, "foliage_on_leader": 1,
   "leaf_kind": "needle", "leaf_length": 0.55, "leaf_needle_width": 0.022,
   "leaf_fold": 0.0, "leaf_curve": 0.12,
   "leaf_r":0.48,"leaf_g":0.82,"leaf_b":0.72,

@@ -332,6 +332,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
     mp->whorl_count =(int)json_num(&d,"whorl_count",mp->whorl_count);
     mp->whorl_spacing=(int)json_num(&d,"whorl_spacing",mp->whorl_spacing);
     mp->foliage_factor=json_num(&d,"foliage_factor",mp->foliage_factor);
+    mp->foliage_on_leader=(int)json_num(&d,"foliage_on_leader",mp->foliage_on_leader);
     if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
     if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
     if(lp){
@@ -576,14 +577,17 @@ static void render_canopy(TreeRenderer* r, const char* only){
         V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
         float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
         char out[340];
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
-        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,25.0f,out,HD_W,HD_H);
-        float autumn_s = (lp.kind==LEAF_NEEDLE) ? 0.12f : SEASON_AUTUMN;   // Nadelbaeume immergruen
+        // Nadelbaeume: tiefes immergruenes Sommergruen (Saison nahe c0), kein Herbst.
+        int needle = (lp.kind==LEAF_NEEDLE);
+        float summer_s = needle ? 0.0f : SEASON_SUMMER;
+        float autumn_s = needle ? 0.0f : SEASON_AUTUMN;
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,summer_s,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,summer_s,ctr,ext,25.0f,out,HD_W,HD_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,autumn_s,ctr,ext,25.0f,out,HD_W,HD_H);
 
         // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
         int N=8, cell=256;                              // 2048er Atlas -> volle Deckung
-        unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,SEASON_SUMMER,ctr,ext,N,cell,base);
+        unsigned imp=bake_impostor(r,&bg,&bp,&cg,card,summer_s,ctr,ext,N,cell,base);
         {
             float dist=ext/0.45f, az=25.0f*0.01745f, el=0.16f;
             V3 eye=v3add(ctr,v3(cosf(el)*sinf(az)*dist,sinf(el)*dist,cosf(el)*cosf(az)*dist));
@@ -638,7 +642,8 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
     float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;
     int N=8, cell=256;
-    unsigned imp=bake_impostor(r,&bg,&bp,&cg0,card,SEASON_SUMMER,ctr,ext,N,cell,sp);
+    float summer_s = (lp.kind==LEAF_NEEDLE) ? 0.0f : SEASON_SUMMER;   // Koniferen tief immergruen
+    unsigned imp=bake_impostor(r,&bg,&bp,&cg0,card,summer_s,ctr,ext,N,cell,sp);
 
     int W=HD_W,H=HD_H;
     glBindFramebuffer(GL_FRAMEBUFFER,g_main_fbo);
@@ -668,10 +673,10 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
         if(dist<8.0f){
             tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
-            tr_draw_cards_inst(r,&cg0,card,SEASON_SUMMER,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL0++;
+            tr_draw_cards_inst(r,&cg0,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL0++;
         } else if(dist<16.0f){
             tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
-            tr_draw_cards_inst(r,&cg1,card,SEASON_SUMMER,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
+            tr_draw_cards_inst(r,&cg1,card,summer_s,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
         } else {
             float* o=&impinst[cIM*5];
             o[0]=tx+sc*ctr.x; o[1]=sc*ctr.y; o[2]=tz+sc*ctr.z;
