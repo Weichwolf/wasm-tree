@@ -592,6 +592,12 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)AS*AS*4);
     glReadPixels(0,0,AS,AS,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    // Atlas-Alpha verfestigen: das Baum-INNERE soll deckend sein (sonst durchschei-
+    // nender "Geist"-Impostor bei duennen Nadelkarten); nur der Silhouettenrand
+    // behaelt einen weichen Verlauf.
+    for (size_t i=0;i<(size_t)AS*AS;++i){
+        int a=px[i*4+3]; a=(int)(a*2.4f); if(a>255)a=255; px[i*4+3]=(unsigned char)a;
+    }
     alpha_bleed(px,AS,AS,6);                                 // Halos/Konfetti vermeiden
     unsigned tex=tr_make_texture(px,AS,AS);                  // roh (GL-Orientierung) zum Sampeln
     unsigned char* fl=(unsigned char*)malloc((size_t)AS*AS*4);
