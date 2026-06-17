@@ -204,6 +204,7 @@ static void neutral_params(TreeParams* p) {
     // Arten verschieben damit den Grundton (z.B. Koniferen tiefer/blaugruen).
     p->leaf_color[0]=1.0f; p->leaf_color[1]=1.0f; p->leaf_color[2]=1.0f;
     p->leaf_color2[0]=1.0f;p->leaf_color2[1]=1.0f;p->leaf_color2[2]=1.0f;
+    p->wind_amp=0.012f; p->wind_freq=1.6f;
 }
 
 // Zeigt mehrere Wachstumsstadien der Space-Colonization-Simulation.
@@ -402,6 +403,8 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
         tp->leaf_color[0]=json_num(&d,"leaf_r",tp->leaf_color[0]);
         tp->leaf_color[1]=json_num(&d,"leaf_g",tp->leaf_color[1]);
         tp->leaf_color[2]=json_num(&d,"leaf_b",tp->leaf_color[2]);
+        tp->wind_amp =json_num(&d,"wind_amp",tp->wind_amp);
+        tp->wind_freq=json_num(&d,"wind_freq",tp->wind_freq);
     }
     return 0;
 }
@@ -586,6 +589,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         MGParams mp; LeafParams lp; char common[96],botan[96];
         if(species_load(path,&mp,&lp,&bp,common,sizeof(common),botan,sizeof(botan))) continue;
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
+        tr_set_wind(r,bp.wind_amp,bp.wind_freq);
         unsigned card=bake_leaf_card(r,&lp,base);
         float* inst; int ninst;
         canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&inst,&ninst);
@@ -646,6 +650,7 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     if(seed) mp.seed=seed;
     TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
     TreeGPU bg; memset(&bg,0,sizeof(bg)); tr_upload(&bg,&m);
+    tr_set_wind(r,bp.wind_amp,bp.wind_freq);
     unsigned card=bake_leaf_card(r,&lp,sp);
 
     float* in0; int n0; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&in0,&n0);

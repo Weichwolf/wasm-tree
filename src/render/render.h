@@ -19,6 +19,7 @@ typedef struct {
     int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
     unsigned card_inst_prog;
     int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time, u_ci_tint;
+    int u_ci_wamp, u_ci_wfreq; float wind_amp, wind_freq;
     unsigned impostor_prog;
     int u_im_mvp, u_im_center, u_im_camR, u_im_camU, u_im_size, u_im_atlas, u_im_view, u_im_N;
     int u_s_top, u_s_bot;
@@ -58,6 +59,7 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
 // Zeichnet Himmel-Gradient (fullscreen). top/bot = RGB.
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);
 void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]);
+void tr_set_wind(TreeRenderer* r, float amp, float freq);
 
 // Zeichnet Stamm+Aeste und Blaetter. mvp/model column-major (16), cam/light vec3.
 void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,

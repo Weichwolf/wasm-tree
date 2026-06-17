@@ -86,6 +86,8 @@ typedef struct {
     int   bark_style;           // 0 = Furchen (Eiche/Kiefer); 1 = Birke (hell + Lentizellen)
     float leaf_color[3];
     float leaf_color2[3];       // Variation
+    float wind_amp;             // Wind-Auslenkung der Laubkarten (0 = still)
+    float wind_freq;            // Wind-Frequenz
 } TreeParams;
 
 typedef struct TreeGenerator {

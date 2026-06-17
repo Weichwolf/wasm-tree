@@ -220,6 +220,7 @@ static const char* CARD_INST_VS =
 "layout(location=3) in vec2 i_size;\n"
 "layout(location=4) in float i_phase;\n"
 "uniform mat4 u_mvp; uniform mat4 u_model; uniform float u_time;\n"
+"uniform float u_wind_amp; uniform float u_wind_freq;   // artspezifischer Wind\n"
 "out vec3 v_wpos; out vec3 v_nrm; out vec2 v_uv;\n"
 "const vec2 Q[6]=vec2[6](vec2(-0.5,-0.5),vec2(0.5,-0.5),vec2(0.5,0.5),\n"
 "                        vec2(-0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,0.5));\n"
@@ -229,7 +230,7 @@ static const char* CARD_INST_VS =
 "  vec3 right=normalize(cross(up,nrm)); nrm=cross(right,up);\n"
 "  // Basis (q.y=-0.5 -> 0) sitzt am Ansatzpunkt, Spitze (q.y=0.5 -> 1) aussen.\n"
 "  vec3 wp=i_pos + right*(q.x*i_size.x) + up*((q.y+0.5)*i_size.y);\n"
-"  float sway=sin(u_time*1.6 + i_phase)*0.012*i_size.y*(q.y+0.5); // Wind staerker an der Spitze\n"
+"  float sway=sin(u_time*u_wind_freq + i_phase)*u_wind_amp*i_size.y*(q.y+0.5); // Wind staerker an der Spitze\n"
 "  wp += right*sway;\n"
 "  v_wpos=(u_model*vec4(wp,1.0)).xyz;\n"
 "  v_nrm=mat3(u_model)*nrm;\n"
@@ -324,6 +325,9 @@ int tr_init(TreeRenderer* r) {
     r->u_ci_season = glGetUniformLocation(r->card_inst_prog, "u_season");
     r->u_ci_time   = glGetUniformLocation(r->card_inst_prog, "u_time");
     r->u_ci_tint   = glGetUniformLocation(r->card_inst_prog, "u_tint");
+    r->u_ci_wamp   = glGetUniformLocation(r->card_inst_prog, "u_wind_amp");
+    r->u_ci_wfreq  = glGetUniformLocation(r->card_inst_prog, "u_wind_freq");
+    r->wind_amp=0.012f; r->wind_freq=1.6f;
 
     r->impostor_prog = linkp(IMPOSTOR_VS, IMPOSTOR_FS);
     r->u_im_mvp    = glGetUniformLocation(r->impostor_prog, "u_mvp");
@@ -385,6 +389,7 @@ void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas
     glUniform3fv(r->u_ci_cam,1,cam); glUniform3fv(r->u_ci_light,1,light);
     glUniform1f(r->u_ci_season,season); glUniform1f(r->u_ci_time,time);
     glUniform3fv(r->u_ci_tint,1,tint);
+    glUniform1f(r->u_ci_wamp,r->wind_amp); glUniform1f(r->u_ci_wfreq,r->wind_freq);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
     glUniform1i(r->u_ci_atlas,0);
     glBindVertexArray(ci->vao);
@@ -480,6 +485,8 @@ void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]) {
     glDrawArrays(GL_TRIANGLES,0,3);
     glEnable(GL_DEPTH_TEST);
 }
+
+void tr_set_wind(TreeRenderer* r, float amp, float freq){ r->wind_amp=amp; r->wind_freq=freq; }
 
 void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]) {
     glUseProgram(r->ground_prog);

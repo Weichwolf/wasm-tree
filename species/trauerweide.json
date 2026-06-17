@@ -11,6 +11,7 @@
   "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.10, "leaf_widest": 0.42,
   "leaf_base_fill": 0.0, "leaf_tip": 0.55, "leaf_serration": 0.12, "leaf_fold": 0.05, "leaf_curve": 0.20,
   "foliage_factor": 8.5,
+  "wind_amp": 0.030, "wind_freq": 1.3,
   "leaf_card_w": 0.05, "leaf_card_h": 0.19, "leaf_cards": 4,
   "leaf_r": 0.85, "leaf_g": 1.0, "leaf_b": 0.78
 }
