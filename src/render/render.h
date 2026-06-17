@@ -18,7 +18,7 @@ typedef struct {
     unsigned card_prog;
     int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
     unsigned card_inst_prog;
-    int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time;
+    int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time, u_ci_tint;
     unsigned impostor_prog;
     int u_im_mvp, u_im_center, u_im_camR, u_im_camU, u_im_size, u_im_atlas, u_im_view, u_im_N;
     int u_s_top, u_s_bot;
@@ -47,7 +47,7 @@ void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float seas
 CardInstances tr_upload_instances(const float* inst, int count);
 void tr_free_instances(CardInstances* ci);
 void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas,
-                        float season, float time, const float* mvp, const float* model,
+                        float season, float time, const float tint[3], const float* mvp, const float* model,
                         const float cam[3], const float light[3]);
 
 // Fern-LOD: Octahedral-Impostor (N*N Ansichten im Atlas) als ein kamerafestes Quad.

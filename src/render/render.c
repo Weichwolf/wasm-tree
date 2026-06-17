@@ -187,6 +187,7 @@ static const char* CARD_FS =
 "#version 300 es\nprecision highp float;\n"
 "in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
 "uniform sampler2D u_atlas; uniform vec3 u_cam; uniform vec3 u_light; uniform float u_season;\n"
+"uniform vec3 u_tint;   // artspezifische Blatt-Toenung (Default 1,1,1)\n"
 GLSL_H21
 GLSL_SEASONCOL
 "void main(){\n"
@@ -198,7 +199,7 @@ GLSL_SEASONCOL
 "  float diff=max(dot(N,L),0.0), trans=pow(max(dot(-V,L),0.0),3.0);\n"
 "  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
 "  float sv=clamp(u_season + (var-0.5)*0.38, 0.0, 1.0);   // Saison pro Blatt streuen\n"
-"  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6);\n"
+"  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint;\n"
 "  vec3 col=base*(0.40+0.70*diff)+base*trans*0.8;\n"
 "  col=pow(col,vec3(0.4545)); o=vec4(col,1.0);\n"
 "}\n";
@@ -316,6 +317,7 @@ int tr_init(TreeRenderer* r) {
     r->u_ci_atlas  = glGetUniformLocation(r->card_inst_prog, "u_atlas");
     r->u_ci_season = glGetUniformLocation(r->card_inst_prog, "u_season");
     r->u_ci_time   = glGetUniformLocation(r->card_inst_prog, "u_time");
+    r->u_ci_tint   = glGetUniformLocation(r->card_inst_prog, "u_tint");
 
     r->impostor_prog = linkp(IMPOSTOR_VS, IMPOSTOR_FS);
     r->u_im_mvp    = glGetUniformLocation(r->impostor_prog, "u_mvp");
@@ -366,15 +368,17 @@ void tr_free_instances(CardInstances* ci){
     ci->vao=ci->vbo=0; ci->count=0;
 }
 void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas,
-                        float season, float time, const float* mvp, const float* model,
+                        float season, float time, const float tint[3], const float* mvp, const float* model,
                         const float cam[3], const float light[3]){
     if (ci->count<=0) return;
+    static const float white[3]={1,1,1}; if(!tint) tint=white;
     glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
     glUseProgram(r->card_inst_prog);
     glUniformMatrix4fv(r->u_ci_mvp,1,GL_FALSE,mvp);
     glUniformMatrix4fv(r->u_ci_model,1,GL_FALSE,model);
     glUniform3fv(r->u_ci_cam,1,cam); glUniform3fv(r->u_ci_light,1,light);
     glUniform1f(r->u_ci_season,season); glUniform1f(r->u_ci_time,time);
+    glUniform3fv(r->u_ci_tint,1,tint);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
     glUniform1i(r->u_ci_atlas,0);
     glBindVertexArray(ci->vao);

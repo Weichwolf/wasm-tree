@@ -200,8 +200,10 @@ static void neutral_params(TreeParams* p) {
     p->bark_color2[0]=0.26f;p->bark_color2[1]=0.20f;p->bark_color2[2]=0.14f;
     p->bark_freq = 4.0f; p->bark_ridge = 0.2f;        // ruhige Rinde (Struktur-Fokus)
     p->bark_style = 0;
-    p->leaf_color[0]=0.34f; p->leaf_color[1]=0.55f; p->leaf_color[2]=0.20f;  // Blattgruen
-    p->leaf_color2[0]=0.45f;p->leaf_color2[1]=0.64f;p->leaf_color2[2]=0.26f;
+    // leaf_color = multiplikative Blatt-Toenung auf die Saisonfarbe; 1,1,1 = neutral.
+    // Arten verschieben damit den Grundton (z.B. Koniferen tiefer/blaugruen).
+    p->leaf_color[0]=1.0f; p->leaf_color[1]=1.0f; p->leaf_color[2]=1.0f;
+    p->leaf_color2[0]=1.0f;p->leaf_color2[1]=1.0f;p->leaf_color2[2]=1.0f;
 }
 
 // Zeigt mehrere Wachstumsstadien der Space-Colonization-Simulation.
@@ -532,7 +534,7 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
         glViewport(i*cell,j*cell,cell,cell);
         float cam[3]={eye.x,eye.y,eye.z};
         tr_draw(r,bark,bp,mvp,model,cam,light);
-        tr_draw_cards_inst(r,cards,cardtex,season,0.0f,mvp,model,cam,light);
+        tr_draw_cards_inst(r,cards,cardtex,season,0.0f,bp->leaf_color,mvp,model,cam,light);
     }
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)AS*AS*4);
@@ -562,7 +564,7 @@ static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreePara
     float st[3]={0.45f,0.62f,0.85f}, sb[3]={0.82f,0.86f,0.84f}; tr_sky(r,st,sb);
     float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
     tr_draw(r,bark,bp,mvp,model,cam,light);
-    tr_draw_cards_inst(r,cards,card,season,0.0f,mvp,model,cam,light);   // 1 instanced Draw Call
+    tr_draw_cards_inst(r,cards,card,season,0.0f,bp->leaf_color,mvp,model,cam,light);   // 1 instanced Draw Call
     glFinish(); save_png(path,W,H);
 }
 
@@ -679,10 +681,10 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
         if(dist<8.0f){
             tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
-            tr_draw_cards_inst(r,&cg0,card,SEASON_SUMMER,0.0f,worldMvp,model,cam,light); cL0++;
+            tr_draw_cards_inst(r,&cg0,card,SEASON_SUMMER,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL0++;
         } else if(dist<16.0f){
             tr_draw(r,&bg,&bp,worldMvp,model,cam,light);
-            tr_draw_cards_inst(r,&cg1,card,SEASON_SUMMER,0.0f,worldMvp,model,cam,light); cL1++;
+            tr_draw_cards_inst(r,&cg1,card,SEASON_SUMMER,0.0f,bp.leaf_color,worldMvp,model,cam,light); cL1++;
         } else {
             V3 wc=v3(tx+sc*ctr.x, sc*ctr.y, tz+sc*ctr.z);
             float center[3]={wc.x,wc.y,wc.z}, size[2]={sc*ext*2.04f,sc*ext*2.04f};

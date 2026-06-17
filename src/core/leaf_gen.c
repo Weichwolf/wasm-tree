@@ -158,6 +158,25 @@ static float sampleHB(const float* HB,int G,float x0,float x1,float y0,float y1,
 }
 
 void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H){
+    // Nadeln: KEINE Blattaderung (die ergibt auf den schmalen Nadel-UV-Streifen ein
+    // sackleinen-artiges Muster). Stattdessen ein gerundeter Nadel-Querschnitt:
+    // jede Nadel belegt eine UV-Zeile u=0..1 -> Halbzylinder-Normale quer (u).
+    if (p->kind==LEAF_NEEDLE){
+        for (int y=0;y<H;++y){
+            for (int x=0;x<W;++x){
+                float u=(x+0.5f)/W;
+                float c=2.0f*u-1.0f;                 // -1..1 ueber die Nadelbreite
+                float h=sqrtf(fmaxf(0.0f,1.0f-c*c)); // Halbzylinder-Hoehe
+                float nx=c, ny=0.0f, nz=h;           // = Aussennormale (bereits normiert)
+                unsigned char* o=&rgba[(y*W+x)*4];
+                o[0]=(unsigned char)((nx*0.5f+0.5f)*255.0f);
+                o[1]=(unsigned char)((ny*0.5f+0.5f)*255.0f);
+                o[2]=(unsigned char)((nz*0.5f+0.5f)*255.0f);
+                o[3]=(unsigned char)((1.0f-h)*90.0f);// Raender leicht abdunkeln
+            }
+        }
+        return;
+    }
     int maxn=8000;
     LNode* node=(LNode*)malloc(sizeof(LNode)*maxn);
     float* thick=(float*)malloc(sizeof(float)*maxn);
@@ -375,19 +394,23 @@ static void build_palmate(MeshBuilder* mb, const LeafParams* p){
 // Nadel-„Karte": ein dicht benadelter Kurztrieb (Bottlebrush) statt Einzelnadel.
 // Kurze, dichte Nadeln (Picea/Abies) — nicht lange gefiederte Dreiecke.
 static void build_needle_shoot(MeshBuilder* mb, const LeafParams* p){
-    float L=p->length; int N=(int)(L/0.013f); if(N<28)N=28; if(N>100)N=100;
-    float nl=L*0.15f, nw=fmaxf(p->needle_width*0.4f, 0.006f);
+    // Feiner, dichter Nadeltrieb: viele schmale Nadeln, vorwaerts/aufwaerts geneigt
+    // (Fichten-/Tannen-Spray statt grobem Saegezahn-Kamm). needle_width/length aus JSON
+    // steuern Pinus (lang) vs. Picea/Abies (kurz).
+    float L=p->length; int N=(int)(L/0.0085f); if(N<44)N=44; if(N>180)N=180;
+    float nl=L*0.17f, nw=fmaxf(p->needle_width*0.26f, 0.0042f);
+    float fwd=0.64f;                              // Anteil Vorwaertsneigung (entlang Trieb)
     Rng rng; rng_seed(&rng, 99u);
-    // duenner Mitteltrieb (Achse)
-    float sw=L*0.012f;
-    unsigned s0=mb_lvert(mb,v3(-sw,0,0),v3(0,0,1),0.45f,0), s1=mb_lvert(mb,v3(sw,0,0),v3(0,0,1),0.55f,0);
-    unsigned s2=mb_lvert(mb,v3(sw,L,0),v3(0,0,1),0.55f,1), s3=mb_lvert(mb,v3(-sw,L,0),v3(0,0,1),0.45f,1);
+    float sw=L*0.010f;                            // sehr duenne Triebachse
+    unsigned s0=mb_lvert(mb,v3(-sw,0,0),v3(0,0,1),0.47f,0), s1=mb_lvert(mb,v3(sw,0,0),v3(0,0,1),0.53f,0);
+    unsigned s2=mb_lvert(mb,v3(sw,L,0),v3(0,0,1),0.53f,1), s3=mb_lvert(mb,v3(-sw,L,0),v3(0,0,1),0.47f,1);
     mb_ltri(mb,s0,s1,s2); mb_ltri(mb,s0,s2,s3);
     for (int i=0;i<N;++i){
         float t=(float)(i+1)/(N+1), y=t*L; int side=(i%2)?1:-1;
-        V3 dir=v3norm(v3(side*0.95f + rng_pm(&rng)*0.06f, 0.30f + rng_pm(&rng)*0.12f, 0));
+        float sx=side*(1.0f-fwd) + rng_pm(&rng)*0.05f;
+        V3 dir=v3norm(v3(sx, fwd + rng_pm(&rng)*0.10f, 0));
         V3 base=v3(0,y,0);
-        V3 tip=v3add(base, v3scale(dir, nl*(0.85f+0.3f*rng_f(&rng))));
+        V3 tip=v3add(base, v3scale(dir, nl*(0.8f+0.35f*rng_f(&rng))));
         V3 perp=v3norm(v3(dir.y,-dir.x,0)); perp=v3scale(perp,nw);
         unsigned a=mb_lvert(mb, v3sub(base,perp), v3(0,0,1), 0.0f, t);
         unsigned b=mb_lvert(mb, v3add(base,perp), v3(0,0,1), 1.0f, t);
