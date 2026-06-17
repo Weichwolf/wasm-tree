@@ -160,9 +160,9 @@ static const char* CARD_FS =
 // Wind-Auslenkung. Fragment = CARD_FS (gleiche Ein-/Ausgaben).
 static const char* CARD_INST_VS =
 "#version 300 es\n"
-"layout(location=0) in vec3 i_pos;\n"
-"layout(location=1) in vec3 i_fwd;\n"
-"layout(location=2) in vec3 i_right;\n"
+"layout(location=0) in vec3 i_pos;\n"     // Ansatzpunkt am Zweig (Blattbasis/Stiel)
+"layout(location=1) in vec3 i_up;\n"      // Blattachse Basis->Spitze (nach aussen)
+"layout(location=2) in vec3 i_norm;\n"    // Flaechennormale (Ausrichtung)
 "layout(location=3) in vec2 i_size;\n"
 "layout(location=4) in float i_phase;\n"
 "uniform mat4 u_mvp; uniform mat4 u_model; uniform float u_time;\n"
@@ -171,12 +171,14 @@ static const char* CARD_INST_VS =
 "                        vec2(-0.5,-0.5),vec2(0.5,0.5),vec2(-0.5,0.5));\n"
 "void main(){\n"
 "  vec2 q=Q[gl_VertexID];\n"
-"  vec3 up=cross(i_fwd,i_right);\n"
-"  vec3 wp=i_pos + i_right*(q.x*i_size.x) + up*(q.y*i_size.y);\n"
-"  float sway=sin(u_time*1.6 + i_phase)*0.012*i_size.x;       // Wind\n"
-"  wp += i_right*sway + up*(sway*0.3);\n"
+"  vec3 up=normalize(i_up); vec3 nrm=normalize(i_norm);\n"
+"  vec3 right=normalize(cross(up,nrm)); nrm=cross(right,up);\n"
+"  // Basis (q.y=-0.5 -> 0) sitzt am Ansatzpunkt, Spitze (q.y=0.5 -> 1) aussen.\n"
+"  vec3 wp=i_pos + right*(q.x*i_size.x) + up*((q.y+0.5)*i_size.y);\n"
+"  float sway=sin(u_time*1.6 + i_phase)*0.012*i_size.y*(q.y+0.5); // Wind staerker an der Spitze\n"
+"  wp += right*sway;\n"
 "  v_wpos=(u_model*vec4(wp,1.0)).xyz;\n"
-"  v_nrm=mat3(u_model)*i_fwd;\n"
+"  v_nrm=mat3(u_model)*nrm;\n"
 "  v_uv=q+0.5;\n"
 "  gl_Position=u_mvp*vec4(wp,1.0);\n"
 "}\n";

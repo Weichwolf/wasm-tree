@@ -562,7 +562,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         unsigned card=bake_leaf_card(r,&lp,base);
         float* inst; int ninst;
-        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,mp.seed,&inst,&ninst);
+        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&inst,&ninst);
         CardInstances cg=tr_upload_instances(inst,ninst); free(inst);
         printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d (1 instanced Draw Call)\n",
                base,common,m.leaf_pt_count,ninst,ninst*2);

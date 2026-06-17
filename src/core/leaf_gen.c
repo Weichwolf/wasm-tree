@@ -435,7 +435,8 @@ void canopy_build(const float* lp, int npts, float card_w, float card_h,
 }
 
 void canopy_build_instances(const float* lp, int npts, float cw, float ch,
-                            int ncards, int maxcards, unsigned seed, float** out_inst, int* out_count){
+                            int ncards, int maxcards, int leaf_kind, unsigned seed,
+                            float** out_inst, int* out_count){
     if (ncards<1) ncards=1; if (maxcards<64) maxcards=64;
     int stride=1;                              // Budget je Baum (LOD0)
     if (npts*ncards > maxcards) stride = (npts*ncards + maxcards-1)/maxcards;
@@ -443,19 +444,29 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
     int k=0; Rng rng; rng_seed(&rng, seed?seed:1);
     for (int i=0;i<npts && k<maxcards;i+=stride){
         V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
-        V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
+        V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));     // Trieb-Auswaertsrichtung
+        V3 N,B; frame_from(dir, v3(0,1,0), &N,&B);            // Basis senkrecht zum Trieb
         for (int c=0;c<ncards && k<maxcards;++c){
-            V3 jit=v3(rng_pm(&rng),rng_pm(&rng)*0.4f+0.3f,rng_pm(&rng));
-            V3 f=v3norm(v3add(dir, v3scale(jit,0.6f)));
-            V3 up0 = fabsf(f.y)<0.9f ? v3(0,1,0) : v3(1,0,0);
-            V3 r=v3norm(v3cross(f,up0));
-            float roll=rng_f(&rng)*6.2831853f + c*1.5707963f;
-            r=v3rotate(r,f,roll);
+            V3 up_axis, normal;
+            if (leaf_kind==LEAF_NEEDLE){
+                // Nadeltriebe gehen faecherfoermig vom Ast weg.
+                float az=(float)c/ncards*6.2831853f + rng_pm(&rng)*0.35f;
+                float el=0.52f + rng_pm(&rng)*0.18f;          // ~30 Grad Spreizung
+                V3 side=v3add(v3scale(N,cosf(az)), v3scale(B,sinf(az)));
+                up_axis=v3norm(v3add(v3scale(dir,cosf(el)), v3scale(side,sinf(el))));
+                normal =v3norm(v3cross(up_axis, side));
+            } else {
+                // Laubblatt: Stiel am Zweig, Blatt chaotisch nach aussen.
+                V3 jit=v3(rng_pm(&rng)*0.8f, rng_pm(&rng)*0.5f+0.15f, rng_pm(&rng)*0.8f);
+                up_axis=v3norm(v3add(dir, v3scale(jit,0.85f)));
+                V3 n2,b2; frame_from(up_axis, v3(0,1,0), &n2,&b2);
+                float roll=rng_f(&rng)*6.2831853f;
+                normal=v3add(v3scale(n2,cosf(roll)), v3scale(b2,sinf(roll)));
+            }
             float w=cw*(0.8f+0.5f*rng_f(&rng)), h=ch*(0.8f+0.5f*rng_f(&rng));
-            V3 ctr=v3add(pt, v3scale(f, h*0.35f));
             float* o=&a[k*TREE_CARD_FLOATS]; k++;
-            o[0]=ctr.x;o[1]=ctr.y;o[2]=ctr.z; o[3]=f.x;o[4]=f.y;o[5]=f.z;
-            o[6]=r.x;o[7]=r.y;o[8]=r.z; o[9]=w;o[10]=h; o[11]=rng_f(&rng)*6.2831853f;
+            o[0]=pt.x;o[1]=pt.y;o[2]=pt.z; o[3]=up_axis.x;o[4]=up_axis.y;o[5]=up_axis.z;
+            o[6]=normal.x;o[7]=normal.y;o[8]=normal.z; o[9]=w;o[10]=h; o[11]=rng_f(&rng)*6.2831853f;
         }
     }
     *out_inst=a; *out_count=k;
