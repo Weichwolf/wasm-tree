@@ -31,6 +31,7 @@ typedef struct {
     float needle_width;   // Halbbreite der Nadel (Anteil der Laenge)
     float needle_len;     // Nadellaenge als Anteil der Trieblaenge (Pinus lang, Picea kurz)
     float needle_fwd;     // 0..1: Vorwaertsneigung (hoch=buschig vorwaerts; niedrig=flacher Kamm)
+    int   droop;          // 1 = Laub haengt nach unten (Trauerweide)
     // Aderung (fuer Normalmap-Bake)
     float midrib;         // Staerke der Mittelrippe
     int   vein_count;     // Anzahl Seitenadern je Seite
@@ -54,7 +55,7 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
 // *out_inst per malloc, *out_count = Anzahl. maxcards = LOD-Budget je Baum.
 #define TREE_CARD_FLOATS 12
 void canopy_build_instances(const float* leaf_pts, int npts, float card_w, float card_h,
-                            int cards_per_point, int card_budget, int leaf_kind, unsigned seed,
+                            int cards_per_point, int card_budget, int leaf_kind, int droop, unsigned seed,
                             float** out_inst, int* out_count);
 
 #endif

@@ -384,6 +384,7 @@ static int species_load(const char* path, MGParams* mp, LeafParams* lp, TreePara
         lp->needle_width =json_num(&d,"leaf_needle_width",lp->needle_width);
         lp->needle_len   =json_num(&d,"leaf_needle_len",lp->needle_len);
         lp->needle_fwd   =json_num(&d,"leaf_needle_fwd",lp->needle_fwd);
+        lp->droop        =(int)json_num(&d,"leaf_droop",lp->droop);
         lp->card_w       =json_num(&d,"leaf_card_w",lp->card_w);
         lp->card_h       =json_num(&d,"leaf_card_h",lp->card_h);
         lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);
@@ -643,7 +644,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         tr_set_wind(r,bp.wind_amp,bp.wind_freq);
         unsigned card=bake_leaf_card(r,&lp,base);
         float* inst; int ninst;
-        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&inst,&ninst);
+        canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,lp.droop,mp.seed,&inst,&ninst);
         CardInstances cg=tr_upload_instances(inst,ninst); free(inst);
         printf("[canopy] %-16s %s  | Blattpunkte=%d Karten=%d Tris=%d (1 instanced Draw Call)\n",
                base,common,m.leaf_pt_count,ninst,ninst*2);
@@ -722,9 +723,9 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     tr_set_wind(r,bp.wind_amp,bp.wind_freq);
     unsigned card=bake_leaf_card(r,&lp,sp);
 
-    float* in0; int n0; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,mp.seed,&in0,&n0);
+    float* in0; int n0; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w,lp.card_h,lp.cards_per_point,lp.card_budget,lp.kind,lp.droop,mp.seed,&in0,&n0);
     int b1=lp.card_budget/3; if(b1<64)b1=64;
-    float* in1; int n1; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w*1.6f,lp.card_h*1.6f,1,b1,lp.kind,mp.seed,&in1,&n1);
+    float* in1; int n1; canopy_build_instances(m.leaf_pts,m.leaf_pt_count,lp.card_w*1.6f,lp.card_h*1.6f,1,b1,lp.kind,lp.droop,mp.seed,&in1,&n1);
 
     V3 ctr=v3scale(v3add(v3(m.bb_min.x,m.bb_min.y,m.bb_min.z),v3(m.bb_max.x,m.bb_max.y,m.bb_max.z)),0.5f);
     float ext=v3len(v3sub(v3(m.bb_max.x,m.bb_max.y,m.bb_max.z),v3(m.bb_min.x,m.bb_min.y,m.bb_min.z)))*0.5f;

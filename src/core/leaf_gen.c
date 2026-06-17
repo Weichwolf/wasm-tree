@@ -10,7 +10,7 @@ void leaf_default(LeafParams* p){
     p->widest=0.45f; p->base_fill=0.0f; p->base_skew=0.0f; p->tip=0.5f; p->lobes=0; p->lobe_depth=0.0f;
     p->serration=0.0f; p->fold=0.10f; p->curve=0.16f;
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f; p->leaflets=0;
-    p->needle_len=0.17f; p->needle_fwd=0.64f;
+    p->needle_len=0.17f; p->needle_fwd=0.64f; p->droop=0;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
     p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3; p->card_budget=4200;
 }
@@ -464,7 +464,7 @@ void leaf_build(const LeafParams* p, TreeMesh* out){
 }
 
 void canopy_build_instances(const float* lp, int npts, float cw, float ch,
-                            int ncards, int maxcards, int leaf_kind, unsigned seed,
+                            int ncards, int maxcards, int leaf_kind, int droop, unsigned seed,
                             float** out_inst, int* out_count){
     if (ncards<1) ncards=1; if (maxcards<64) maxcards=64;
     // Budget gleichmaessig ueber ALLE Triebe verteilen (nicht ganze Triebe ueber-
@@ -491,9 +491,12 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
                 up_axis=v3norm(v3add(v3scale(dir,cosf(el)), v3scale(side,sinf(el))));
                 normal =v3norm(v3cross(up_axis, side));
             } else {
-                // Laubblatt: Stiel am Zweig, Blatt chaotisch nach aussen.
-                V3 jit=v3(rng_pm(&rng)*0.8f, rng_pm(&rng)*0.5f+0.15f, rng_pm(&rng)*0.8f);
-                up_axis=v3norm(v3add(dir, v3scale(jit,0.85f)));
+                // Laubblatt: Stiel am Zweig, Blatt chaotisch nach aussen. Bei droop
+                // (Trauerweide) haengen die Blaetter nach unten (negative y-Neigung).
+                float ybias = droop ? -0.55f : 0.15f;
+                V3 jit=v3(rng_pm(&rng)*0.8f, rng_pm(&rng)*0.4f+ybias, rng_pm(&rng)*0.8f);
+                up_axis=v3norm(v3add(v3scale(dir, droop?0.4f:1.0f), v3scale(jit,0.85f)));
+                if (droop) up_axis=v3norm(v3add(up_axis, v3(0,-0.6f,0)));   // klar nach unten
                 V3 n2,b2; frame_from(up_axis, v3(0,1,0), &n2,&b2);
                 float roll=rng_f(&rng)*6.2831853f;
                 normal=v3add(v3scale(n2,cosf(roll)), v3scale(b2,sinf(roll)));
