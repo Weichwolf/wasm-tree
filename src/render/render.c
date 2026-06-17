@@ -110,19 +110,26 @@ static const char* LEAF_VS =
 
 // Blatt: Silhouette+Woelbung = Geometrie; Aderung/Struktur = Normalmap (TBN aus
 // Ableitungen); Farbe = saisonal im Shader; Transluzenz im Gegenlicht.
+// Gemeinsame GLSL-Bausteine fuer Blatt-Shader (Mesh + Card): per-Blatt-Hash und
+// die saisonale Farbrampe gruen->herbst. Einmal definiert, in beiden FS genutzt.
+#define GLSL_H21 \
+"float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
+#define GLSL_SEASONCOL \
+"vec3 seasonCol(float s, float var){\n" \
+"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n" \
+"  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n" \
+"  vec3 c = s<0.25 ? mix(c0,c1,s/0.25)\n" \
+"         : s<0.5  ? mix(c1,c2,(s-0.25)/0.25)\n" \
+"         : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n" \
+"  return c*(0.85+0.32*var);\n" \
+"}\n"
+
 static const char* LEAF_FS =
 "#version 300 es\nprecision highp float;\n"
 "in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
 "uniform vec3 u_cam; uniform vec3 u_light; uniform sampler2D u_nmap; uniform float u_season;\n"
-"float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
-"vec3 seasonCol(float s, float var){\n"
-"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n"
-"  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n"
-"  vec3 c = s<0.25 ? mix(c0,c1,s/0.25)\n"
-"         : s<0.5  ? mix(c1,c2,(s-0.25)/0.25)\n"
-"         : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n"
-"  return c*(0.85+0.32*var);\n"
-"}\n"
+GLSL_H21
+GLSL_SEASONCOL
 "void main(){\n"
 "  vec4 nm=texture(u_nmap,v_uv);\n"
 "  vec3 tn=normalize(nm.xyz*2.0-1.0);\n"
@@ -151,13 +158,8 @@ static const char* CARD_FS =
 "#version 300 es\nprecision highp float;\n"
 "in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
 "uniform sampler2D u_atlas; uniform vec3 u_cam; uniform vec3 u_light; uniform float u_season;\n"
-"float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
-"vec3 seasonCol(float s, float var){\n"
-"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n"
-"  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n"
-"  vec3 c = s<0.25 ? mix(c0,c1,s/0.25) : s<0.5 ? mix(c1,c2,(s-0.25)/0.25)\n"
-"        : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n"
-"  return c*(0.85+0.32*var); }\n"
+GLSL_H21
+GLSL_SEASONCOL
 "void main(){\n"
 "  vec4 t=texture(u_atlas,v_uv);\n"
 "  if(t.a<0.5) discard;                          // Cutout\n"
