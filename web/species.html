@@ -12,8 +12,10 @@
   .card h2{font-size:14px;margin:0;padding:8px 10px 2px;}
   .card .bot{font-size:12px;opacity:.55;padding:0 10px 8px;font-style:italic;}
   .imgs{display:flex;}
-  .imgs img{width:50%;height:auto;display:block;background:#0a0c10;cursor:zoom-in;
-            transition:opacity .12s;}
+  .imgs.two img{width:50%;}
+  .imgs.three img{width:33.333%;}
+  .imgs img{height:auto;display:block;background:#0a0c10;cursor:zoom-in;transition:opacity .12s;}
+  .lbl{font-size:11px;opacity:.5;padding:4px 10px 0;}
   .imgs img:hover{opacity:.82;}
   /* Lightbox */
   #lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;
@@ -46,13 +48,22 @@ fetch('/assets/shots/species_index.json?t='+T)
     const g = document.getElementById('g'); g.innerHTML='';
     for(const s of list){
       const d = document.createElement('div'); d.className='card';
+      const cap = `${s.common} — ${s.botanical}`;
+      const url = n => `/assets/shots/sp_${s.key}_${n}.png?t=${T}`;
       d.innerHTML = `<h2>${s.common||s.key}</h2><div class="bot">${s.botanical||''}</div>`+
-        `<div class="imgs">`+
-        `<img loading="lazy" src="/assets/shots/sp_${s.key}_a.png?t=${T}">`+
-        `<img loading="lazy" src="/assets/shots/sp_${s.key}_b.png?t=${T}"></div>`;
-      const imgs = d.querySelectorAll('img');
-      imgs[0].onclick = () => open_hd(`/assets/shots/sp_${s.key}_a_hd.png?t=${T}`, `${s.common} — ${s.botanical}`);
-      imgs[1].onclick = () => open_hd(`/assets/shots/sp_${s.key}_b_hd.png?t=${T}`, `${s.common} — ${s.botanical}`);
+        `<div class="imgs two">`+
+          `<img loading="lazy" src="${url('a')}"><img loading="lazy" src="${url('b')}"></div>`+
+        `<div class="lbl">Blatt · Sommer / Herbst / Normalmap</div>`+
+        `<div class="imgs three">`+
+          `<img loading="lazy" src="${url('leaf')}">`+
+          `<img loading="lazy" src="${url('leaf_autumn')}">`+
+          `<img loading="lazy" src="${url('nmap')}"></div>`;
+      const im = d.querySelectorAll('img');
+      im[0].onclick = () => open_hd(url('a_hd'), cap);
+      im[1].onclick = () => open_hd(url('b_hd'), cap);
+      im[2].onclick = () => open_hd(url('leaf_hd'), cap+' · Blatt (Sommer)');
+      im[3].onclick = () => open_hd(url('leaf_autumn_hd'), cap+' · Blatt (Herbst)');
+      im[4].onclick = () => open_hd(url('nmap'), cap+' · Normalmap (Aderung)');
       g.appendChild(d);
     }
     if(!list.length) g.textContent='keine Arten im Manifest';

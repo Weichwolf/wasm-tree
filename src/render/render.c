@@ -92,21 +92,38 @@ static const char* LEAF_VS =
 "void main(){v_wpos=(u_model*vec4(a_pos,1.)).xyz;v_nrm=mat3(u_model)*a_nrm;v_uv=a_uv;\n"
 "  gl_Position=u_mvp*vec4(a_pos,1.);}\n";
 
-// Blatt = echtes Modell (Geometrie). Shader nur Standard-Beleuchtung mit
-// Transluzenz (Gegenlicht) und leichter Farbvariation pro Blatt. Form, Adern und
-// Woelbung stecken in der Geometrie, nicht im Shader. u_uv.y: 0 Basis .. 1 Spitze.
+// Blatt: Silhouette+Woelbung = Geometrie; Aderung/Struktur = Normalmap (TBN aus
+// Ableitungen); Farbe = saisonal im Shader; Transluzenz im Gegenlicht.
 static const char* LEAF_FS =
 "#version 300 es\nprecision highp float;\n"
 "in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
-"uniform vec3 u_cam; uniform vec3 u_light; uniform vec3 u_col; uniform vec3 u_col2;\n"
+"uniform vec3 u_cam; uniform vec3 u_light; uniform sampler2D u_nmap; uniform float u_season;\n"
+"float h21(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}\n"
+"vec3 seasonCol(float s, float var){\n"
+"  vec3 c0=vec3(0.20,0.42,0.14), c1=vec3(0.45,0.54,0.15), c2=vec3(0.86,0.66,0.16);\n"
+"  vec3 c3=vec3(0.82,0.40,0.11), c4=vec3(0.52,0.20,0.11);\n"
+"  vec3 c = s<0.25 ? mix(c0,c1,s/0.25)\n"
+"         : s<0.5  ? mix(c1,c2,(s-0.25)/0.25)\n"
+"         : s<0.75 ? mix(c2,c3,(s-0.5)/0.25) : mix(c3,c4,(s-0.75)/0.25);\n"
+"  return c*(0.85+0.32*var);\n"
+"}\n"
 "void main(){\n"
+"  vec4 nm=texture(u_nmap,v_uv);\n"
+"  vec3 tn=normalize(nm.xyz*2.0-1.0);\n"
 "  vec3 N=normalize(v_nrm);\n"
 "  vec3 V=normalize(u_cam-v_wpos);\n"
-"  if(dot(N,V)<0.0) N=-N;                       // doppelseitig\n"
+"  if(dot(N,V)<0.0) N=-N;                                 // doppelseitig\n"
+"  vec3 dp1=dFdx(v_wpos), dp2=dFdy(v_wpos);\n"
+"  vec2 dt1=dFdx(v_uv),  dt2=dFdy(v_uv);\n"
+"  vec3 T=dp1*dt2.y - dp2*dt1.y;\n"
+"  T=normalize(T-N*dot(N,T)); vec3 B=cross(N,T);\n"
+"  vec3 Np=normalize(T*tn.x + B*tn.y + N*tn.z);\n"
 "  vec3 L=normalize(u_light);\n"
-"  float diff=max(dot(N,L),0.0);\n"
-"  float trans=pow(max(dot(-V,L),0.0),3.0);     // Durchscheinen im Gegenlicht\n"
-"  vec3 base=mix(u_col2,u_col,smoothstep(0.0,1.0,v_uv.y)); // Basis dunkler, Spitze heller\n"
+"  float diff=max(dot(Np,L),0.0);\n"
+"  float trans=pow(max(dot(-V,L),0.0),3.0);\n"
+"  float var=h21(floor(v_wpos.xz*7.0+v_wpos.y*3.0));\n"
+"  vec3 base=seasonCol(u_season,var);\n"
+"  base*=mix(1.0,0.74,nm.a);                              // Adern leicht dunkler\n"
 "  vec3 col=base*(0.30+0.85*diff)+base*trans*0.9;\n"
 "  col=pow(col,vec3(0.4545));\n"
 "  o=vec4(col,1.0);\n"
@@ -147,16 +164,43 @@ int tr_init(TreeRenderer* r) {
     r->u_b_freq  = glGetUniformLocation(r->bark_prog, "u_freq");
     r->u_b_ridge = glGetUniformLocation(r->bark_prog, "u_ridge");
 
-    r->leaf_prog = linkp(LEAF_VS, LEAF_FS);
-    r->u_l_mvp   = glGetUniformLocation(r->leaf_prog, "u_mvp");
-    r->u_l_model = glGetUniformLocation(r->leaf_prog, "u_model");
-    r->u_l_cam   = glGetUniformLocation(r->leaf_prog, "u_cam");
-    r->u_l_light = glGetUniformLocation(r->leaf_prog, "u_light");
-    r->u_l_col   = glGetUniformLocation(r->leaf_prog, "u_col");
-    r->u_l_col2  = glGetUniformLocation(r->leaf_prog, "u_col2");
+    r->leaf_prog  = linkp(LEAF_VS, LEAF_FS);
+    r->u_l_mvp    = glGetUniformLocation(r->leaf_prog, "u_mvp");
+    r->u_l_model  = glGetUniformLocation(r->leaf_prog, "u_model");
+    r->u_l_cam    = glGetUniformLocation(r->leaf_prog, "u_cam");
+    r->u_l_light  = glGetUniformLocation(r->leaf_prog, "u_light");
+    r->u_l_nmap   = glGetUniformLocation(r->leaf_prog, "u_nmap");
+    r->u_l_season = glGetUniformLocation(r->leaf_prog, "u_season");
 
     glGenVertexArrays(1, &r->dummy_vao);
     return 0;
+}
+
+unsigned tr_make_texture(const unsigned char* rgba, int w, int h) {
+    unsigned t; glGenTextures(1,&t); glBindTexture(GL_TEXTURE_2D,t);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    return t;
+}
+
+void tr_draw_leaf(TreeRenderer* r, const TreeGPU* g, unsigned nmap, float season,
+                  const float* mvp, const float* model, const float cam[3], const float light[3]) {
+    if (g->leaf_icount<=0) return;
+    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
+    glUseProgram(r->leaf_prog);
+    glUniformMatrix4fv(r->u_l_mvp,1,GL_FALSE,mvp);
+    glUniformMatrix4fv(r->u_l_model,1,GL_FALSE,model);
+    glUniform3fv(r->u_l_cam,1,cam); glUniform3fv(r->u_l_light,1,light);
+    glUniform1f(r->u_l_season,season);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,nmap);
+    glUniform1i(r->u_l_nmap,0);
+    glBindVertexArray(g->leaf_vao);
+    glDrawElements(GL_TRIANGLES,g->leaf_icount,GL_UNSIGNED_INT,0);
+    glBindVertexArray(0);
 }
 
 void tr_upload(TreeGPU* g, const TreeMesh* m) {
@@ -218,16 +262,6 @@ void tr_draw(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
     glUniform1f(r->u_b_freq,p->bark_freq); glUniform1f(r->u_b_ridge,p->bark_ridge);
     glBindVertexArray(g->bark_vao);
     glDrawElements(GL_TRIANGLES,g->bark_icount,GL_UNSIGNED_INT,0);
-
-    if (g->leaf_icount > 0) {
-        glDisable(GL_CULL_FACE);
-        glUseProgram(r->leaf_prog);
-        glUniformMatrix4fv(r->u_l_mvp,1,GL_FALSE,mvp);
-        glUniformMatrix4fv(r->u_l_model,1,GL_FALSE,model);
-        glUniform3fv(r->u_l_cam,1,cam); glUniform3fv(r->u_l_light,1,light);
-        glUniform3fv(r->u_l_col,1,p->leaf_color); glUniform3fv(r->u_l_col2,1,p->leaf_color2);
-        glBindVertexArray(g->leaf_vao);
-        glDrawElements(GL_TRIANGLES,g->leaf_icount,GL_UNSIGNED_INT,0);
-    }
     glBindVertexArray(0);
+    // Blaetter werden separat ueber tr_draw_leaf gezeichnet (Normalmap + Saison).
 }

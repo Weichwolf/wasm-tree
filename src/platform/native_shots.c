@@ -14,6 +14,7 @@
 #include "core/vmath.h"
 #include "core/grow_sim.h"
 #include "core/mesh_grow.h"
+#include "core/leaf_gen.h"
 #include "core/json.h"
 #include "png.h"
 #include <dirent.h>
@@ -26,6 +27,7 @@
 #define HD_H 1440
 #define FBO_W HD_W
 #define FBO_H HD_H
+#define NMAP 512
 
 static EGLDisplay g_dpy; static EGLContext g_ctx;
 
@@ -123,6 +125,28 @@ static void draw_view(TreeRenderer* r, const TreeGPU* gpu, const TreeParams* p,
     save_png(outpath, W, H);
 }
 
+// Wie draw_view, aber Blatt mit Normalmap + Saison (tr_draw_leaf).
+static void draw_leaf_view(TreeRenderer* r, const TreeGPU* gpu, unsigned nmap, float season,
+                           V3 ctr, float ext, float az_deg, const char* outpath, int W, int H) {
+    float dist = ext / 0.45f;
+    float az = az_deg*0.01745f, el = 0.14f;
+    V3 eye = v3add(ctr, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
+    float proj[16], view[16], mvp[16], model[16];
+    m4_identity(model);
+    m4_perspective(proj, 0.7f, (float)W/(float)H, 0.02f, dist*4.0f);
+    m4_lookat(view, eye, ctr, v3(0,1,0));
+    m4_mul(mvp, proj, view);
+    glViewport(0,0,W,H);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float sky_top[3]={0.45f,0.62f,0.85f}, sky_bot[3]={0.82f,0.86f,0.84f};
+    tr_sky(r, sky_top, sky_bot);
+    float cam[3]={eye.x,eye.y,eye.z};
+    V3 ld = v3norm(v3(0.4f,0.7f,0.6f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw_leaf(r, gpu, nmap, season, mvp, model, cam, light);
+    glFinish();
+    save_png(outpath, W, H);
+}
+
 static void render_mesh(TreeRenderer* r, const TreeMesh* m, const TreeParams* p,
                         float az_deg, const char* outpath) {
     validate_mesh(m, outpath);
@@ -149,6 +173,8 @@ static void neutral_params(TreeParams* p) {
     p->bark_color[0]=0.40f; p->bark_color[1]=0.31f; p->bark_color[2]=0.23f;
     p->bark_color2[0]=0.26f;p->bark_color2[1]=0.20f;p->bark_color2[2]=0.14f;
     p->bark_freq = 4.0f; p->bark_ridge = 0.2f;        // ruhige Rinde (Struktur-Fokus)
+    p->leaf_color[0]=0.34f; p->leaf_color[1]=0.55f; p->leaf_color[2]=0.20f;  // Blattgruen
+    p->leaf_color2[0]=0.45f;p->leaf_color2[1]=0.64f;p->leaf_color2[2]=0.26f;
 }
 
 // Zeigt mehrere Wachstumsstadien der Space-Colonization-Simulation.
@@ -269,8 +295,8 @@ static void render_wireframe_study(unsigned seed){
 }
 
 // --- Arten aus JSON laden + rendern -----------------------------------------
-static int species_load(const char* path, MGParams* mp, char* common, int csz,
-                        char* botan, int bsz){
+static int species_load(const char* path, MGParams* mp, LeafParams* lp,
+                        char* common, int csz, char* botan, int bsz){
     FILE* f=fopen(path,"rb"); if(!f) return 1;
     fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET);
     if(sz<=0){ fclose(f); return 1; }
@@ -299,6 +325,25 @@ static int species_load(const char* path, MGParams* mp, char* common, int csz,
     mp->conical     =json_num(&d,"conical",mp->conical);
     if(common){ const char* c=json_str(&d,"common",""); strncpy(common,c,csz-1); common[csz-1]=0; }
     if(botan){ const char* b=json_str(&d,"botanical",""); strncpy(botan,b,bsz-1); botan[bsz-1]=0; }
+    if(lp){
+        leaf_default(lp);
+        const char* k=json_str(&d,"leaf_kind","broad");
+        lp->kind = !strcmp(k,"needle")?LEAF_NEEDLE : !strcmp(k,"palmate")?LEAF_PALMATE : LEAF_BROAD;
+        lp->segments     =(int)json_num(&d,"leaf_segments",lp->segments);
+        lp->length       =json_num(&d,"leaf_length",lp->length);
+        lp->width        =json_num(&d,"leaf_width",lp->width);
+        lp->widest       =json_num(&d,"leaf_widest",lp->widest);
+        lp->base_fill    =json_num(&d,"leaf_base_fill",lp->base_fill);
+        lp->tip          =json_num(&d,"leaf_tip",lp->tip);
+        lp->lobes        =(int)json_num(&d,"leaf_lobes",lp->lobes);
+        lp->lobe_depth   =json_num(&d,"leaf_lobe_depth",lp->lobe_depth);
+        lp->serration    =json_num(&d,"leaf_serration",lp->serration);
+        lp->fold         =json_num(&d,"leaf_fold",lp->fold);
+        lp->curve        =json_num(&d,"leaf_curve",lp->curve);
+        lp->palmate_lobes=(int)json_num(&d,"leaf_palmate_lobes",lp->palmate_lobes);
+        lp->palmate_spread=json_num(&d,"leaf_palmate_spread",lp->palmate_spread);
+        lp->needle_width =json_num(&d,"leaf_needle_width",lp->needle_width);
+    }
     return 0;
 }
 
@@ -319,8 +364,8 @@ static void render_species(TreeRenderer* r, const char* only){
         char base[64]; int bl=L-5; if(bl>63)bl=63; memcpy(base,nm,bl); base[bl]=0;
         if(only && strcmp(only,base)) continue;
         snprintf(path,sizeof(path),"species/%s",nm);
-        MGParams mp; char common[96], botan[96];
-        if(species_load(path,&mp,common,sizeof(common),botan,sizeof(botan))){ printf("  Fehler: %s\n",path); continue; }
+        MGParams mp; LeafParams lp; char common[96], botan[96];
+        if(species_load(path,&mp,&lp,common,sizeof(common),botan,sizeof(botan))){ printf("  Fehler: %s\n",path); continue; }
         TreeMesh m; mg_build(&mp,&m); tree_normalize(&m);
         validate_mesh(&m, base);
         printf("[species] %-16s %s\n", base, common); fflush(stdout);
@@ -336,6 +381,28 @@ static void render_species(TreeRenderer* r, const char* only){
             draw_view(r,&gpu,&col,ctr,ext,angles[k],out,HD_W,HD_H);
         }
         tr_free_gpu(&gpu); tree_mesh_free(&m);
+
+        // Blatt/Nadel: Silhouette+Woelbung = Geometrie, Aderung = gebackene Normalmap,
+        // Farbe saisonal aus dem Shader. Sommer + Herbst + die Map.
+        TreeMesh lm; leaf_build(&lp,&lm);
+        TreeGPU lg; memset(&lg,0,sizeof(lg)); tr_upload(&lg,&lm);
+        unsigned char* nbuf=(unsigned char*)malloc((size_t)NMAP*NMAP*4);
+        leaf_bake_normalmap(&lp, nbuf, NMAP, NMAP);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_nmap.png",base);
+        png_write_rgba(out, nbuf, NMAP, NMAP);
+        unsigned ntex = tr_make_texture(nbuf, NMAP, NMAP);
+        V3 lmn={lm.bb_min.x,lm.bb_min.y,lm.bb_min.z}, lmx={lm.bb_max.x,lm.bb_max.y,lm.bb_max.z};
+        V3 lc=v3scale(v3add(lmn,lmx),0.5f); float lext=v3len(v3sub(lmx,lmn))*0.5f;
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_leaf.png",base);      // Sommer
+        draw_leaf_view(r,&lg,ntex,0.08f,lc,lext,10.0f,out,THUMB_W,THUMB_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_leaf_hd.png",base);
+        draw_leaf_view(r,&lg,ntex,0.08f,lc,lext,10.0f,out,HD_W,HD_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_leaf_autumn.png",base); // Herbst
+        draw_leaf_view(r,&lg,ntex,0.82f,lc,lext,10.0f,out,THUMB_W,THUMB_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_leaf_autumn_hd.png",base);
+        draw_leaf_view(r,&lg,ntex,0.82f,lc,lext,10.0f,out,HD_W,HD_H);
+        glDeleteTextures(1,&ntex); free(nbuf);
+        tr_free_gpu(&lg); tree_mesh_free(&lm);
         if(nlist<160){ strncpy(list[nlist].key,base,63); list[nlist].key[63]=0;
             strncpy(list[nlist].common,common,95); list[nlist].common[95]=0;
             strncpy(list[nlist].botan,botan,95); list[nlist].botan[95]=0; nlist++; }

@@ -6,5 +6,7 @@
   "trunk_steps": 26, "bare_steps": 9, "taper": 0.955, "min_radius": 0.005, "twig_radius": 0.012,
   "branch_chance": 0.85, "max_order": 4, "terminal_fork": 1,
   "branch_angle": 45, "branch_angle_var": 16, "order_len": 0.66, "order_radius": 0.52,
-  "wander": 9, "leader_bias": 0.18, "branch_up_bias": 0.15, "conical": 0.1
+  "wander": 9, "leader_bias": 0.18, "branch_up_bias": 0.15, "conical": 0.1,
+  "leaf_kind": "broad", "leaf_length": 1.0, "leaf_width": 0.40, "leaf_widest": 0.46,
+  "leaf_base_fill": 0.05, "leaf_tip": 0.6, "leaf_serration": 0.12, "leaf_fold": 0.12, "leaf_curve": 0.18
 }

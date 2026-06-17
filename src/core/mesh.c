@@ -92,6 +92,16 @@ static void leaf_quad(MeshBuilder* mb, V3 c, V3 ex, V3 ey, V3 n) {
     mb->li[mb->lic++]=base; mb->li[mb->lic++]=base+2; mb->li[mb->lic++]=base+3;
 }
 
+unsigned mb_lvert(MeshBuilder* mb, V3 p, V3 n, float u, float v) {
+    unsigned idx = (unsigned)(mb->lvc / TREE_LEAF_FLOATS);
+    leaf_vert(mb, p, n, u, v);
+    return idx;
+}
+void mb_ltri(MeshBuilder* mb, unsigned a, unsigned b, unsigned c) {
+    ensure_u(&mb->li, &mb->licap, mb->lic + 3);
+    mb->li[mb->lic++]=a; mb->li[mb->lic++]=b; mb->li[mb->lic++]=c;
+}
+
 void mb_leaf(MeshBuilder* mb, Rng* rng, V3 pos, V3 dir, V3 up, float size, int style) {
     if (style == TREE_LEAF_NONE) return;
     V3 N, B; frame_from(dir, up, &N, &B);

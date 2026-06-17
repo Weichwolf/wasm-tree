@@ -25,6 +25,9 @@ void mb_init(MeshBuilder* mb);
 // Generische, wasserdichte Geometrie: Vertex anlegen (gibt Index zurueck) + Tri.
 unsigned mb_vert(MeshBuilder* mb, V3 p, V3 n, float u, float v, V3 tan);
 void     mb_tri(MeshBuilder* mb, unsigned a, unsigned b, unsigned c);
+// Blatt-Buffer (pos,nrm,uv): Vertex anlegen (gibt Index) + Dreieck.
+unsigned mb_lvert(MeshBuilder* mb, V3 p, V3 n, float u, float v);
+void     mb_ltri(MeshBuilder* mb, unsigned a, unsigned b, unsigned c);
 // Tube-Segment (Kegelstumpf) von a(rad ra) nach b(rad rb). ref = Up-Referenz fuer
 // die Ringorientierung (entlang eines Astes konstant halten -> keine Verdrehung).
 // v0/v1 = Texturkoordinate entlang des Astes. sides = Ringaufloesung.

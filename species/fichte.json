@@ -24,5 +24,7 @@
   "wander": 5,
   "leader_bias": 0.45,
   "branch_up_bias": -0.04,
-  "conical": 0.85
+  "conical": 0.85,
+  "leaf_kind": "needle", "leaf_length": 0.5, "leaf_needle_width": 0.04,
+  "leaf_fold": 0.0, "leaf_curve": 0.12
 }
