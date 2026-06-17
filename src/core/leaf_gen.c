@@ -484,12 +484,17 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
             acc -= 1.0f;
             V3 up_axis, normal;
             if (leaf_kind==LEAF_NEEDLE){
-                // Nadeltriebe gehen faecherfoermig vom Ast weg.
-                float az=(float)c/ncards*6.2831853f + rng_pm(&rng)*0.35f;
-                float el=0.52f + rng_pm(&rng)*0.18f;          // ~30 Grad Spreizung
+                // Nadeltriebe gehen faecherfoermig vom Ast weg; die Karten-Normale
+                // wird ZUFAELLIG um die Triebachse gerollt, damit die Karten nicht
+                // alle in einer Ebene liegen (sonst stehen sie an der Silhouette als
+                // einzelne Bretter/Lametta ab) -> sie ueberlappen zu dichter Masse.
+                float az=(float)c/ncards*6.2831853f + rng_pm(&rng)*0.45f;
+                float el=0.50f + rng_pm(&rng)*0.22f;
                 V3 side=v3add(v3scale(N,cosf(az)), v3scale(B,sinf(az)));
                 up_axis=v3norm(v3add(v3scale(dir,cosf(el)), v3scale(side,sinf(el))));
-                normal =v3norm(v3cross(up_axis, side));
+                V3 n2,b2; frame_from(up_axis, v3(0,1,0), &n2,&b2);
+                float roll=rng_f(&rng)*6.2831853f;
+                normal=v3add(v3scale(n2,cosf(roll)), v3scale(b2,sinf(roll)));
             } else {
                 // Laubblatt: Stiel am Zweig, Blatt chaotisch nach aussen. Bei droop
                 // (Trauerweide) haengen die Blaetter nach unten (negative y-Neigung).
