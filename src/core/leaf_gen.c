@@ -94,20 +94,24 @@ static int grow_veins(const LeafParams* p, LNode* node, float* thick, int maxn){
             y+=Dm; float wob=sinf(y*7.0f)*0.004f + rng_pm(&rng)*0.003f;
             node[nn].x=wob; node[nn].y=y; node[nn].parent=mid[nm-1]; mid[nm++]=nn; nn++;
         }
-        // --- Sekundaeradern, regelmaessig, nach aussen + zur Spitze gekruemmt ---
+        // --- Sekundaeradern: weich gebogene Boegen, die zur Spitze schwingen
+        // (keine geraden "Blitze"). Pro Ader leichte Winkel-/Kruemmungsvarianz. ---
         int nsec=p->vein_count; if(nsec<3)nsec=3;
-        float ang=(90.0f-p->vein_angle)*0.01745f;          // von der Senkrechten
+        float ang0=(90.0f-p->vein_angle)*0.01745f;          // Abzweigwinkel von der Senkrechten
         for (int s=0;s<nsec;++s){
-            float vt=0.14f+(0.80f-0.14f)*((s+0.5f)/nsec);   // Position laengs
+            float vt=0.12f+(0.82f-0.12f)*((s+0.5f)/nsec);   // Position laengs
             int m=mid[0]; for(int j=0;j<nm;++j) if(fabsf(node[mid[j]].y-vt)<fabsf(node[m].y-vt)) m=mid[j];
+            float ang=ang0 + rng_pm(&rng)*0.12f;            // leichte Streuung
+            float curve=0.10f + rng_f(&rng)*0.04f;          // Aufwaerts-Kruemmung je Ader
             for (int sd=-1;sd<=1;sd+=2){
                 float px=node[m].x, py=node[m].y;
                 float dx=sd*cosf(ang), dy=sinf(ang); float l=sqrtf(dx*dx+dy*dy); dx/=l;dy/=l;
                 int prev=m;
-                for (int t=0;t<60 && nn<maxn-2;++t){
-                    px+=dx*0.03f; py+=dy*0.03f;
-                    dy+=0.075f; { float ll=sqrtf(dx*dx+dy*dy); dx/=ll;dy/=ll; } // zur Spitze kruemmen
-                    if (py>0.97f || fabsf(px) > profile_w(p,py)*0.9f || !leaf_inside(p,px,py)) break;
+                for (int t=0;t<70 && nn<maxn-2;++t){
+                    px+=dx*0.024f; py+=dy*0.024f;
+                    dy+=curve; dx*=0.985f;                  // stetig zur Spitze schwenken -> Bogen
+                    { float ll=sqrtf(dx*dx+dy*dy); dx/=ll;dy/=ll; }
+                    if (py>0.97f || fabsf(px) > profile_w(p,py)*0.92f || !leaf_inside(p,px,py)) break;
                     node[nn].x=px; node[nn].y=py; node[nn].parent=prev; prev=nn; nn++;
                 }
             }
@@ -201,7 +205,7 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
             if(_hh>HB[_gy*G+_gx])HB[_gy*G+_gx]=_hh; } }while(0)
     for (int i=0;i<nn;++i){                          // Mittelrippe + Sekundaeradern
         int pa=node[i].parent; if(pa<0) continue;
-        RASTER_SEG(node[i].x,node[i].y,node[pa].x,node[pa].y, thick[i], 0.5f+0.5f*(thick[i]/0.024f));
+        RASTER_SEG(node[i].x,node[i].y,node[pa].x,node[pa].y, thick[i], 0.30f+0.42f*(thick[i]/0.024f));  // Adern weicher
     }
     // Tertiaeres retikulaeres Netz (Areolen) per Gabriel-Graph dichter Punkte.
     {
