@@ -371,13 +371,6 @@ int tr_init(TreeRenderer* r) {
     r->u_l_nmap   = glGetUniformLocation(r->leaf_prog, "u_nmap");
     r->u_l_season = glGetUniformLocation(r->leaf_prog, "u_season");
 
-    r->card_prog  = linkp(LEAF_VS, CARD_FS);
-    r->u_c_mvp    = glGetUniformLocation(r->card_prog, "u_mvp");
-    r->u_c_model  = glGetUniformLocation(r->card_prog, "u_model");
-    r->u_c_cam    = glGetUniformLocation(r->card_prog, "u_cam");
-    r->u_c_light  = glGetUniformLocation(r->card_prog, "u_light");
-    r->u_c_atlas  = glGetUniformLocation(r->card_prog, "u_atlas");
-    r->u_c_season = glGetUniformLocation(r->card_prog, "u_season");
 
     r->card_inst_prog = linkp(CARD_INST_VS, CARD_FS);
     r->u_ci_mvp    = glGetUniformLocation(r->card_inst_prog, "u_mvp");
@@ -525,22 +518,6 @@ void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas
     glDrawArraysInstanced(GL_TRIANGLES,0,6,ci->count);
     glBindVertexArray(0);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-}
-
-void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,
-                   const float* mvp, const float* model, const float cam[3], const float light[3]) {
-    if (g->leaf_icount<=0) return;
-    glEnable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);
-    glUseProgram(r->card_prog);
-    glUniformMatrix4fv(r->u_c_mvp,1,GL_FALSE,mvp);
-    glUniformMatrix4fv(r->u_c_model,1,GL_FALSE,model);
-    glUniform3fv(r->u_c_cam,1,cam); glUniform3fv(r->u_c_light,1,light);
-    glUniform1f(r->u_c_season,season);
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
-    glUniform1i(r->u_c_atlas,0);
-    glBindVertexArray(g->leaf_vao);
-    glDrawElements(GL_TRIANGLES,g->leaf_icount,GL_UNSIGNED_INT,0);
-    glBindVertexArray(0);
 }
 
 unsigned tr_make_texture(const unsigned char* rgba, int w, int h) {

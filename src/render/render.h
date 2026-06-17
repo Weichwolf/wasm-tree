@@ -15,8 +15,6 @@ typedef struct {
     int u_b_mvp, u_b_model, u_b_cam, u_b_light;
     int u_b_col, u_b_col2, u_b_freq, u_b_ridge, u_b_style;
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
-    unsigned card_prog;
-    int u_c_mvp, u_c_model, u_c_cam, u_c_light, u_c_atlas, u_c_season;
     unsigned card_inst_prog;
     int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time, u_ci_tint;
     int u_ci_wamp, u_ci_wfreq; float wind_amp, wind_freq;
@@ -43,11 +41,6 @@ unsigned tr_make_texture(const unsigned char* rgba, int w, int h);
 // season: 0=Sommer .. 1=Spaetherbst.
 void tr_draw_leaf(TreeRenderer* r, const TreeGPU* g, unsigned nmap, float season,
                   const float* mvp, const float* model, const float cam[3], const float light[3]);
-// Zeichnet Laub-Karten (leaf_* Buffer) mit Atlastextur: Alpha-Test (Cutout),
-// Blob-Normale, saisonale Faerbung, Gegenlicht-Transluzenz.
-void tr_draw_cards(TreeRenderer* r, const TreeGPU* g, unsigned atlas, float season,
-                   const float* mvp, const float* model, const float cam[3], const float light[3]);
-
 // Instanziertes Laub: ein drawArraysInstanced-Call fuer die ganze Krone, mit Wind.
 CardInstances tr_upload_instances(const float* inst, int count);
 void tr_free_instances(CardInstances* ci);

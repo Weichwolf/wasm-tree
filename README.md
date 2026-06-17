@@ -1,95 +1,52 @@
-# wasm-dvd-gl — cinematischer DVD-Look auf langsamer Hardware
+# wasm-tree — prozedurale, SpeedTree-artige Baum-Bibliothek
 
-Rotierender Donut (Torus), gerendert mit **SDL3 → OpenGL ES2 → WebGL**, kompiliert
-nach **WebAssembly** mit Emscripten. Der Clou ist die Bildpipeline, die den
-**DVD-Look** aus echtem H.264 erzeugt.
+Wiederverwendbare, datengetriebene Vegetations-Bibliothek für High-Performance-
+Games (WebGL2 / GLES3, plattformneutraler C-Kern). Jede Baumart wächst biologisch
+aus JSON-Parametern: Stamm, Äste und Zweige entstehen durch mesh-natives
+Extrusionswachstum als ein einziges wasserdichtes, zusammenhängendes Mesh. Das
+Laub ist keine Einzelblatt-Geometrie, sondern instanzierte, atlas-texturierte
+**Leaf-Cards** (Blatt-Cluster) mit gewachsener Aderung (2D-Venation → Normalmap),
+Alpha-Cutout und saisonaler Färbung aus dem Shader — LOD-fähig bis zum
+Octahedral-Impostor.
 
-## Die Idee
+## Architektur (Schichten)
 
-Der Donut wird **intern in halber Auflösung** gerendert und encodiert — 512×288
-(16:9), 50 fps: weniger Render-, Encode-, Decode- und Readback-Last. Der Decoder
-gibt 512×288 aus; der **Present-Pass skaliert per `GL_LINEAR` auf 1024×576 /
-Vollbild hoch** — das Upscaling ist die billige, feste Funktion (GPU-Textursampler
-bzw. Display-Scaler). Mehr „echte" Pixel bringt ein höher-aufgelöster Decode
-nicht; Hochskalieren erfindet keine Schärfe.
+- `src/core/` — **plattformneutraler Kern, GL-frei.**
+  - `mesh_grow.{c,h}` — Wachstum: aus `MGParams` (datengetrieben aus JSON) ein
+    wasserdichtes Stamm/Ast-Mesh + Blatt-/Nadel-**Ansatzpunkte** (eigene feinste
+    Zweigebene, `emit_leaf_twigs`: Punkte auf der Trieboberfläche + Auswärts-
+    Vektor). Kronenbasis/Shade-Prune, Quirle, Leittrieb, Tropismen.
+  - `leaf_gen.{c,h}` — Blatt-/Nadelform (`LeafParams`): einfach, gelappt,
+    handförmig, **gefiedert/gefingert** (compound), Nadeltrieb; 2D-Venation →
+    Tangent-Space-Normalmap; `canopy_build_instances` erzeugt die Karten-Instanzen.
+  - `mesh.c` — MeshBuilder (wasserdichte Tubes), Normalisierung, BBox.
+- `src/render/` — `render.{c,h}`: GLES3-Renderer. Rinde, Leaf-Cards (instanziert,
+  hierarchischer Wind im Vertex-Shader), Octahedral-Impostor, Boden/Himmel.
+  Baumübergreifendes Instancing aller LOD-Stufen, MSAA + Alpha-to-Coverage.
+- `src/platform/` — Backends.
+  - `native_shots.c` — Headless-Renderer (EGL surfaceless + Mesa/llvmpipe) für die
+    Bewertungs-Screenshots (Bake der Atlanten/Impostoren, LOD-Wald).
+  - `wasm_app.c` — interaktiver WebGL2-Viewer (SDL3/Emscripten).
+- `species/*.json` — Artparameter (Wuchs, Blatt, Material/Rinde, Wind), datengetrieben.
+- `include/tree/tree.h` — öffentliche API (TreeMesh, TreeParams, normalize/free).
+- `docs/speedtree_reference.md` — SpeedTree-Funktions-/Architekturumfang als Messlatte.
 
-Die DVD-Artefakte (Blocking, Mosquito Noise, Chroma-Ausbluten) kommen **allein aus
-dem Codec** — es gibt keine Shader-Effekte mehr, der Present ist reiner
-Passthrough. `VideoEncoder` / `VideoDecoder` (WebCodecs) sind die **fest
-verdrahtete Video-Hardware** des Browsers. Das FBO wird zu **H.264 bei niedriger
-Bitrate** (~1,5 Mbit/s) enkodiert und sofort wieder dekodiert — echte,
-hardwaregenerierte Kompressionsartefakte. Der dekodierte `VideoFrame` wird direkt
-als WebGL-Textur hochgeladen (via emscriptens `GLctx` / `GL.textures`). Das ist
-der Grundgedanke „GPU rechnet wenig, der Codec macht das fertige Bild" in echt.
-
-Im **Vollbild** (Taste F) wird seitenverhältnis-korrekt zentriert hochskaliert
-(bilinear → weich), mit schwarzen Rändern.
-
-> H.264 ≠ DVD: echte DVDs sind **MPEG-2**. WebCodecs kennt aber kein MPEG-2 (nur
-> H.264/HEVC/VP8/VP9/AV1), also läuft hier H.264. H.264s Deblocking-Filter glättet
-> das klassische DVD-Blocking etwas weg; für 100 % authentisches MPEG-2-Blocking
-> bräuchte man einen Software-Encoder (z. B. libavcodec/ffmpeg.wasm).
-
-Ohne WebCodecs (z. B. Firefox) entfällt der Codec-Schritt — es bleibt der weiche
-Low-Res-Upscale ohne Kompressionsartefakte.
-
-## Bedienung
-
-| Taste | Wirkung |
-|-------|---------|
-| **F** | Vollbild an/aus |
-
-Der Codec läuft immer (sofern WebCodecs verfügbar). Die Browser-Konsole meldet,
-ob die Hardware bereit ist.
-
-## Build & Run
+## Bauen & Rendern
 
 ```bash
-./build.sh      # konfiguriert + baut nach build/
-./serve.sh      # serviert build/ auf 0.0.0.0:8000
+./shot.sh species [art]     # Baum-/Blattdetail je Art -> assets/shots/sp_*.png
+./shot.sh canopy  [art]     # Krone aus Leaf-Cards (Sommer/Herbst) + Impostor
+./shot.sh forest  [art]     # LOD-Wald (154 Baeume) in ~7 Draw Calls
+./shot.sh four | wire       # Wuchs-Varianten / Wireframe-Studie
+./build.sh                  # WebAssembly-Build (Emscripten) -> build/index.html
+./serve.sh                  # lokaler Webserver
 ```
 
-Dann im Browser öffnen: <http://localhost:8000> (unter WSL2 vom Windows-Host als
-`localhost` erreichbar). Für den Codec-Pfad **Chrome oder Edge** verwenden
-(WebCodecs). Auf die Canvas klicken, damit Tastatureingaben ankommen.
+`shot.sh` baut das native Headless-Tool (EGL + GLES3, Mesa-Software) und rendert
+nach `assets/shots/`. Die Galerie liegt unter `web/species.html`.
 
-## Voraussetzungen
+## Qualitäts-Loop
 
-- Emscripten via emsdk unter `~/Git/emsdk` (Pfad ggf. in `build.sh` anpassen)
-- `cmake`, `ninja-build`, `python3`
-- SDL3 muss **nicht** installiert werden (Emscripten-Port, `-sUSE_SDL=3`).
-
-## Projektstruktur
-
-```
-src/main.c        Renderer + DVD-Pipeline + WebCodecs-Glue (EM_JS)
-shell/shell.html  HTML-Template
-CMakeLists.txt    Build-Konfiguration
-build.sh / serve.sh
-```
-
-## Stellschrauben
-
-- **Mehr/weniger Crunch:** `bitrate` in `dvd_codec_init` (main.c). Niedriger =
-  gröbere Artefakte.
-- **Interne Auflösung:** `RENDER_W` / `RENDER_H` (Standard 360×288 = Half-D1).
-  Hochsetzen auf 720×576 = volle DVD-PAL (schärfer, teurer); kleiner = weicher +
-  billiger. Die Anzeige bleibt davon unabhängig (`CANVAS_*` / Vollbild).
-- **Antialiasing:** `MSAA_SAMPLES` (Standard 4, auf `GL_MAX_SAMPLES` begrenzt).
-  MSAA glättet nur Geometriekanten, nicht das Specular — günstiger als SSAA, da
-  der Shader 1× pro Pixel läuft. Braucht WebGL2 (siehe `CMakeLists.txt`).
-- **Framerate:** `framerate` im Encoder + zweiter Parameter von
-  `emscripten_set_main_loop` (Standard 50 = PAL 50 Hz).
-- **Keyframe-Abstand:** `frameCount % 25` in `dvd_codec_push` (1 s GOP).
-- **Feinschliff:** Korn-Stärke, Scanline, Vignette und Letterbox-Breite im
-  Fragment-Shader `DVD_FS`.
-
-## Bekannte Kanten
-
-- Der Codec-Pfad **laggt ein paar Frames** (Encode→Decode ist asynchron) — bei
-  einer reinen Rotation unsichtbar, bei schnellem Input spürbar.
-- `glReadPixels` pro Frame ist ein GPU→CPU-Stall. Bei 360×288 (~0,4 MB)
-  unkritisch; bei voller 720×576-Auflösung (~1,6 MB) auf schwacher GPU spürbar —
-  dann ginge PBO-Async-Readback (WebGL2).
-- Sollte das Codec-Bild vertikal gespiegelt erscheinen: in `dvd_codec_upload`
-  `GLctx.pixelStorei(GLctx.UNPACK_FLIP_Y_WEBGL, true)` vor `texImage2D` setzen.
+Vier Bewertungs-Agents in `.claude/agents/` (Botanik, Kunst, Performance, Design)
+prüfen die Ergebnisse gegen SpeedTree-Niveau (`docs/speedtree_reference.md`) und
+liefern priorisierte Mängellisten, bis alle Perspektiven zufrieden sind.

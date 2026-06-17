@@ -463,36 +463,6 @@ void leaf_build(const LeafParams* p, TreeMesh* out){
     mb_finish(&mb,out);
 }
 
-void canopy_build(const float* lp, int npts, float card_w, float card_h,
-                  int ncards, unsigned seed, TreeMesh* out){
-    MeshBuilder mb; mb_init(&mb);
-    Rng rng; rng_seed(&rng, seed?seed:1);
-    if (ncards<1) ncards=1;
-    for (int i=0;i<npts;++i){
-        V3 pt=v3(lp[i*6+0],lp[i*6+1],lp[i*6+2]);
-        V3 dir=v3norm(v3(lp[i*6+3],lp[i*6+4],lp[i*6+5]));
-        for (int c=0;c<ncards;++c){
-            // Auswaertsrichtung mit Streuung
-            V3 jit=v3(rng_pm(&rng),rng_pm(&rng)*0.4f+0.3f,rng_pm(&rng));
-            V3 f=v3norm(v3add(dir, v3scale(jit,0.6f)));
-            V3 up0 = fabsf(f.y)<0.9f ? v3(0,1,0) : v3(1,0,0);
-            V3 r=v3norm(v3cross(f,up0)), u=v3cross(r,f);
-            float roll = rng_f(&rng)*6.2831853f + c*1.5707963f;   // 2. Karte ~90 gedreht
-            r=v3rotate(r,f,roll); u=v3rotate(u,f,roll);
-            float w=card_w*(0.8f+0.5f*rng_f(&rng)), h=card_h*(0.8f+0.5f*rng_f(&rng));
-            V3 ctr=v3add(pt, v3scale(f, h*0.35f));
-            V3 rw=v3scale(r,w*0.5f), uh=v3scale(u,h*0.5f);
-            V3 n=f;                                              // Blob-Normale auswaerts
-            unsigned a=mb_lvert(&mb, v3sub(v3sub(ctr,rw),uh), n, 0,0);
-            unsigned b=mb_lvert(&mb, v3sub(v3add(ctr,rw),uh), n, 1,0);
-            unsigned cc=mb_lvert(&mb, v3add(v3add(ctr,rw),uh), n, 1,1);
-            unsigned d=mb_lvert(&mb, v3add(v3sub(ctr,rw),uh), n, 0,1);
-            mb_ltri(&mb,a,b,cc); mb_ltri(&mb,a,cc,d);
-        }
-    }
-    mb_finish(&mb,out);
-}
-
 void canopy_build_instances(const float* lp, int npts, float cw, float ch,
                             int ncards, int maxcards, int leaf_kind, unsigned seed,
                             float** out_inst, int* out_count){
