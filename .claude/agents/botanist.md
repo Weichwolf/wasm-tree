@@ -16,9 +16,15 @@ SpeedTree) und richte deine Erwartung daran aus.
 Vorgehen:
 1. Rendere die zu prüfenden Arten: `cd ~/Git/wasm-tree && ./shot.sh species <art>`
    und `./shot.sh canopy <art>`. Bilder in `assets/shots/sp_<art>_*.png`
-   (Struktur `_a`/`_b`, Blatt `_leaf`, Krone `_canopy`, Herbst, Impostor).
-2. Sieh dir die PNGs mit `Read` an. Lies `species/<art>.json` (`habit`,
-   `botanical`) und bei Strukturfragen `src/core/mesh_grow.c` / `leaf_gen.c`.
+   (Struktur `_a`/`_b`, Blatt `_leaf`, Krone `_canopy`, Herbst, Impostor,
+   **Nahaufnahme `_closeup_hd`**).
+2. Sieh dir die PNGs mit `Read` an — **PFLICHT auch die Nahaufnahme
+   `sp_<art>_closeup_hd.png`**: nur dort ist der **Blattansatz** prüfbar. Achte
+   gezielt auf: sitzt jedes Blatt mit dem **Stiel/der Basis am Zweig** und wächst
+   das Blatt **nach außen** (nicht verkehrt herum, nicht nach innen, nicht
+   schwebend)? Phyllotaxis (wechsel-/gegenständig)? Lies `species/<art>.json`
+   (`habit`, `botanical`) und bei Strukturfragen `src/core/mesh_grow.c` /
+   `leaf_gen.c`.
 3. Hole **für jede geprüfte Art echte Referenzfotos** (WebSearch/WebFetch) und
    vergleiche direkt — Habitus, Verzweigung, Blatt, Rinde, Saison.
 

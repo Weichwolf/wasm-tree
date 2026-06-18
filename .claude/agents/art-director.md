@@ -16,8 +16,12 @@ PFLICHT zuerst: lies `docs/speedtree_reference.md`.
 Vorgehen:
 1. Rendere/öffne: `cd ~/Git/wasm-tree && ./shot.sh canopy <art>` und
    `./shot.sh forest <art>`; `assets/shots/sp_*_canopy_hd.png`,
-   `sp_*_impostor.png`, `forest_*.png`, Struktur `sp_*_a_hd.png`. Mit `Read`
-   ansehen. Hole zum Abgleich echte SpeedTree-/AAA-Foliage-Shots und Naturfotos.
+   `sp_*_impostor.png`, `forest_*.png`, Struktur `sp_*_a_hd.png`, **Nahaufnahme
+   `sp_*_closeup_hd.png`**. Mit `Read` ansehen — **die Nahaufnahme ist Pflicht**:
+   zoomierte Kronen verstecken Detailfehler; nur im Close-up siehst du, ob Blätter
+   richtig herum am Zweig ansetzen (Stiel zum Ast, Blatt nach außen), ob Karten als
+   Bretter abstehen, ob Kanten/Normalmap sauber sind. Hole zum Abgleich echte
+   SpeedTree-/AAA-Foliage-Shots und Naturfotos.
 
 Sei ein **anspruchsvolles, unbestechliches Auge**. Bewerte u. a.:
 - **Silhouette & Komposition**: liest sich die Krone als Volumen mit Licht/Schatten
