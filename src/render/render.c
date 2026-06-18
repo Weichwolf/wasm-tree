@@ -231,6 +231,7 @@ static const char* CARD_FS =
 "in vec3 v_wpos; in vec3 v_nrm; in vec2 v_uv; out vec4 o;\n"
 "uniform sampler2D u_atlas; uniform vec3 u_cam; uniform vec3 u_light; uniform float u_season;\n"
 "uniform vec3 u_tint;   // artspezifische Blatt-Toenung (Default 1,1,1)\n"
+"uniform float u_treevar; // 0 = aus (Einzelbaum), 1 = Baum-zu-Baum-Variation (Wald)\n"
 GLSL_H21
 GLSL_SEASONCOL
 "void main(){\n"
@@ -241,7 +242,9 @@ GLSL_SEASONCOL
 "  vec3 L=normalize(u_light);\n"
 "  float var=h21(floor(v_wpos.xz*5.0+v_wpos.y*3.0));\n"
 "  float sv=clamp(u_season + (var-0.5)*0.15, 0.0, 1.0);   // Saison pro Blatt leicht streuen\n"
-"  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint;\n"
+"  float tv=h21(floor(v_wpos.xz*0.5));                    // ~ pro Baum (Raster ~2 Einh.)\n"
+"  vec3 tvar=mix(vec3(1.0), vec3(0.80+0.34*tv,0.86+0.24*tv,0.80+0.34*(1.0-tv)), u_treevar);\n"
+"  vec3 base=seasonCol(sv,var)*clamp(g*2.2,0.3,1.6)*u_tint*tvar;\n"
 "  // Blattmaterial: weiches Wrap-Diffus, hemisphaerisches Ambient (Himmel oben),\n"
 "  // warm-gruene Gegenlicht-Transluzenz, dezenter Glanz.\n"
 "  float wrap=max(dot(N,L)*0.6+0.4, 0.0);\n"
@@ -404,7 +407,8 @@ int tr_init(TreeRenderer* r) {
     r->u_ci_tint   = glGetUniformLocation(r->card_inst_prog, "u_tint");
     r->u_ci_wamp   = glGetUniformLocation(r->card_inst_prog, "u_wind_amp");
     r->u_ci_wfreq  = glGetUniformLocation(r->card_inst_prog, "u_wind_freq");
-    r->wind_amp=0.012f; r->wind_freq=1.6f;
+    r->u_ci_treevar= glGetUniformLocation(r->card_inst_prog, "u_treevar");
+    r->wind_amp=0.012f; r->wind_freq=1.6f; r->treevar=0.0f;
 
     r->impostor_prog = linkp(IMPOSTOR_VS, IMPOSTOR_FS);
     r->u_im_mvp    = glGetUniformLocation(r->impostor_prog, "u_mvp");
@@ -540,6 +544,7 @@ void tr_draw_cards_inst(TreeRenderer* r, const CardInstances* ci, unsigned atlas
     glUniform1f(r->u_ci_season,season); glUniform1f(r->u_ci_time,time);
     glUniform3fv(r->u_ci_tint,1,tint);
     glUniform1f(r->u_ci_wamp,r->wind_amp); glUniform1f(r->u_ci_wfreq,r->wind_freq);
+    glUniform1f(r->u_ci_treevar,r->treevar);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas);
     glUniform1i(r->u_ci_atlas,0);
     glBindVertexArray(ci->vao);

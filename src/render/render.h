@@ -17,7 +17,7 @@ typedef struct {
     int u_l_mvp, u_l_model, u_l_cam, u_l_light, u_l_nmap, u_l_season;
     unsigned card_inst_prog;
     int u_ci_mvp, u_ci_model, u_ci_cam, u_ci_light, u_ci_atlas, u_ci_season, u_ci_time, u_ci_tint;
-    int u_ci_wamp, u_ci_wfreq; float wind_amp, wind_freq;
+    int u_ci_wamp, u_ci_wfreq, u_ci_treevar; float wind_amp, wind_freq, treevar;
     unsigned impostor_prog;
     int u_im_mvp, u_im_center, u_im_camR, u_im_camU, u_im_size, u_im_atlas, u_im_view, u_im_N;
     unsigned impostor_inst_prog;

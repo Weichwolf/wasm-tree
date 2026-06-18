@@ -722,6 +722,7 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
                o[3]=sc*ext*2.04f;o[4]=sc*ext*2.04f; im++; }
     }
     tr_draw_shadows_batch(r,shadows,nt,vp);                   // Boden-Schatten (1 Draw, nach Boden)
+    r->treevar=1.0f;                                          // Baum-zu-Baum-Farbvariation an (nur Wald)
     float I[16]; m4_identity(I);                              // Karten sind bereits welt-transformiert
     tr_draw_bark_batch(r,&bg,&bp,bark0,cL0,vp,cam,light);     // LOD0-Rinde: 1 Draw
     { CardInstances b=tr_upload_instances(big0,dn0); tr_draw_cards_inst(r,&b,card,summer_s,0.0f,bp.leaf_color,vp,I,cam,light); tr_free_instances(&b); } // LOD0-Kronen: 1 Draw
