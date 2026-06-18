@@ -16,7 +16,7 @@
   "min_radius": 0.005,
   "twig_radius": 0.013,
   "branch_chance": 0.9,
-  "max_order": 2,
+  "max_order": 3,
   "terminal_fork": 0,
   "branch_angle": 18,
   "branch_angle_var": 8,

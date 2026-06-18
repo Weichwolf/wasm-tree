@@ -224,7 +224,7 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
             int ok=1;                                  // Gabriel: kein Punkt im Kreis ueber ij
             for (int k=0;k<ng;++k){ if(k==i||k==j) continue;
                 float ex=gx[k]-mx, ey=gy[k]-my; if(ex*ex+ey*ey<r2){ ok=0; break; } }
-            if (ok) RASTER_SEG(gx[i],gy[i],gx[j],gy[j], 0.0035f, 0.09f);
+            if (ok) RASTER_SEG(gx[i],gy[i],gx[j],gy[j], 0.0035f, 0.035f);  // Areolen subtil
         }
         free(gx); free(gy);
     }
@@ -244,7 +244,7 @@ void leaf_bake_normalmap(const LeafParams* p, unsigned char* rgba, int W, int H)
     #undef HY
     #undef RASTER_SEG
     // Aus dem Hoehenfeld die Normalmap im UV-Raum backen.
-    float du=1.0f/W, dv=1.0f/H, S=3.4f;
+    float du=1.0f/W, dv=1.0f/H, S=2.0f;   // schwaechere Normalmap (kein Sackleinen-Ripple)
     for (int y=0;y<H;++y){ float v=(y+0.5f)*dv;
         for (int x=0;x<W;++x){ float u=(x+0.5f)*du;
             float hl=sampleHB(HB,G,x0,x1,y0,y1,p,u-du,v), hr=sampleHB(HB,G,x0,x1,y0,y1,p,u+du,v);
