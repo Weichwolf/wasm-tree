@@ -269,9 +269,13 @@ static float profile_w(const LeafParams* p, float t){
         if (t>0.82f) w *= (1.0f-t)/0.18f;          // Spitze
         return w;
     }
-    // Eiform/Ellipse: Beta-Profil mit Maximum bei 'widest'
-    float S = 2.0f + p->tip*2.2f;
-    float a = p->widest*S + 0.35f, b = (1.0f-p->widest)*S + 0.35f;
+    // Eiform/Ellipse: Beta-Profil mit Maximum bei 'widest'. Die Basis ist IMMER
+    // gerundet (Exponent >=~1); 'tip' zieht NUR die Spitze aus (klein=gerundet/
+    // elliptisch wie Buche, gross=zugespitzt/acuminat wie Eiche/Birke) - statt wie
+    // bisher beide Enden gleichzeitig zu spitzen (Rauten-/Drachenform).
+    float a = p->widest*1.5f + 0.80f;                  // niedriger Exponent -> volle, gerundete Basis
+    float b = (1.0f-p->widest)*1.5f + 0.95f - p->tip*1.25f;  // tip zieht nur die Spitze aus
+    if (b<0.55f) b=0.55f;
     float peak = powf(p->widest,a)*powf(1.0f-p->widest,b);
     float w = (peak>1e-6f) ? powf(t,a)*powf(1.0f-t,b)/peak : 0.0f;
     w *= p->width;

@@ -9,6 +9,6 @@
   "branch_angle": 52, "branch_angle_var": 18, "order_len": 0.64, "order_radius": 0.52,
   "wander": 11, "leader_bias": 0.1, "branch_up_bias": 0.1, "conical": 0.0,
   "leaf_kind": "palmate", "leaf_length": 1.0, "leaf_width": 0.5, "leaf_palmate_lobes": 5,
-  "leaf_palmate_spread": 100, "leaf_lobe_depth": 0.5, "leaf_serration": 0.25,
+  "leaf_palmate_spread": 85, "leaf_lobe_depth": 0.30, "leaf_serration": 0.12,
   "leaf_fold": 0.06, "leaf_curve": 0.12
 }
