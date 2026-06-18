@@ -359,6 +359,8 @@ static unsigned linkp(const char* vs, const char* fs) {
 }
 
 int tr_init(TreeRenderer* r) {
+    r->bib_vao=r->bib_vbo=r->imb_vao=r->imb_vbo=r->shb_vao=r->shb_vbo=0;  // persistente Batch-Puffer
+    r->bib_cap=r->imb_cap=r->shb_cap=0;
     r->sky_prog  = linkp(SKY_VS, SKY_FS);
     r->u_s_top = glGetUniformLocation(r->sky_prog, "top");
     r->u_s_bot = glGetUniformLocation(r->sky_prog, "bot");
@@ -453,12 +455,21 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
 
 // Alle Impostoren eines Atlas in EINEM instanced Draw Call. inst = je Baum
 // [cx,cy,cz, sx,sy] (5 floats). Billboard/Zelle werden im Shader berechnet.
+// Persistenter Instanz-Puffer: anlegen + bei Bedarf vergroessern, Daten hochladen
+// (kein Gen/Delete pro Frame -> kein Allokations-/Treiber-Stall im Game-Loop).
+static void upload_inst(unsigned* vbo, long* cap, const void* data, long bytes){
+    if (!*vbo) glGenBuffers(1, vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, *vbo);
+    if (*cap < bytes){ glBufferData(GL_ARRAY_BUFFER, bytes, 0, GL_DYNAMIC_DRAW); *cap=bytes; }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, data);
+}
+
 void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
                              const float* inst, int count, const float* vp, const float cam[3]){
     if (count<=0) return;
-    unsigned vao,vbo; glGenVertexArrays(1,&vao); glBindVertexArray(vao);
-    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
-    glBufferData(GL_ARRAY_BUFFER,(long)count*5*sizeof(float),inst,GL_STATIC_DRAW);
+    if (!r->imb_vao) glGenVertexArrays(1,&r->imb_vao);
+    glBindVertexArray(r->imb_vao);
+    upload_inst(&r->imb_vbo,&r->imb_cap,inst,(long)count*5*sizeof(float));
     int st=5*sizeof(float);
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);     glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
     glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,st,(void*)(3*4)); glEnableVertexAttribArray(1); glVertexAttribDivisor(1,1);
@@ -470,7 +481,6 @@ void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,atlas); glUniform1i(r->u_imi_atlas,0);
     glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
     glBindVertexArray(0);
-    glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
 }
 
@@ -482,8 +492,7 @@ void tr_draw_bark_batch(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
     if (count<=0 || g->bark_icount<=0) return;
     glEnable(GL_DEPTH_TEST); glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
     glBindVertexArray(g->bark_vao);                 // hat schon a_pos/a_nrm/a_uv/a_tan + Index
-    unsigned ivbo; glGenBuffers(1,&ivbo); glBindBuffer(GL_ARRAY_BUFFER,ivbo);
-    glBufferData(GL_ARRAY_BUFFER,(long)count*5*sizeof(float),inst,GL_STATIC_DRAW);
+    upload_inst(&r->bib_vbo,&r->bib_cap,inst,(long)count*5*sizeof(float));
     int st=5*sizeof(float);
     glVertexAttribPointer(4,3,GL_FLOAT,GL_FALSE,st,(void*)0);     glEnableVertexAttribArray(4); glVertexAttribDivisor(4,1);
     glVertexAttribPointer(5,2,GL_FLOAT,GL_FALSE,st,(void*)(3*4)); glEnableVertexAttribArray(5); glVertexAttribDivisor(5,1);
@@ -495,7 +504,7 @@ void tr_draw_bark_batch(TreeRenderer* r, const TreeGPU* g, const TreeParams* p,
     glUniform1i(r->u_bi_style,p->bark_style);
     glDrawElementsInstanced(GL_TRIANGLES,g->bark_icount,GL_UNSIGNED_INT,0,count);
     glDisableVertexAttribArray(4); glDisableVertexAttribArray(5);
-    glBindVertexArray(0); glDeleteBuffers(1,&ivbo);
+    glBindVertexArray(0);
 }
 
 CardInstances tr_upload_instances(const float* inst, int count){
@@ -617,9 +626,9 @@ void tr_set_wind(TreeRenderer* r, float amp, float freq){ r->wind_amp=amp; r->wi
 // Boden-Schlagschatten: inst = je Baum [x,z,radius] (3 floats), ein instanced Draw.
 void tr_draw_shadows_batch(TreeRenderer* r, const float* inst, int count, const float* vp){
     if (count<=0) return;
-    unsigned vao,vbo; glGenVertexArrays(1,&vao); glBindVertexArray(vao);
-    glGenBuffers(1,&vbo); glBindBuffer(GL_ARRAY_BUFFER,vbo);
-    glBufferData(GL_ARRAY_BUFFER,(long)count*3*sizeof(float),inst,GL_STATIC_DRAW);
+    if (!r->shb_vao) glGenVertexArrays(1,&r->shb_vao);
+    glBindVertexArray(r->shb_vao);
+    upload_inst(&r->shb_vbo,&r->shb_cap,inst,(long)count*3*sizeof(float));
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,3*sizeof(float),(void*)0);
     glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
@@ -628,7 +637,7 @@ void tr_draw_shadows_batch(TreeRenderer* r, const float* inst, int count, const 
     glUniformMatrix4fv(r->u_sh_vp,1,GL_FALSE,vp);
     glDrawArraysInstanced(GL_TRIANGLES,0,6,count);
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
-    glBindVertexArray(0); glDeleteBuffers(1,&vbo); glDeleteVertexArrays(1,&vao);
+    glBindVertexArray(0);
 }
 
 void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]) {

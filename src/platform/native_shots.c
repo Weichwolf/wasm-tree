@@ -628,6 +628,19 @@ static void append_cards(float* dst, int* dn, const float* src, int n,
     }
 }
 
+// Kugel (Mittelpunkt c, Radius rad) gegen das Frustum aus der View-Proj-Matrix
+// (Gribb-Hartmann, spaltenweise vp). 0 = komplett ausserhalb -> cullen.
+static int sphere_in_frustum(const float* vp, V3 c, float rad){
+    for (int i=0;i<6;++i){
+        int s=(i&1)?-1:1, k=i>>1;
+        float a=vp[0*4+3]+s*vp[0*4+k], b=vp[1*4+3]+s*vp[1*4+k];
+        float cc=vp[2*4+3]+s*vp[2*4+k], d=vp[3*4+3]+s*vp[3*4+k];
+        float len=sqrtf(a*a+b*b+cc*cc); if(len<1e-6f) continue;
+        if ((a*c.x+b*c.y+cc*c.z+d)/len < -rad) return 0;
+    }
+    return 1;
+}
+
 // Wald-Demo: viele Baeume mit distanzbasierter LOD-Auswahl auf einer Bodenebene.
 // Nah = Rinde + volle Karten (LOD0); mittel = reduzierte Karten (LOD1);
 // fern = Octahedral-Impostor (1 Billboard). Beweist, dass die LOD-Kette skaliert.
@@ -681,6 +694,9 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
         float jx=(FRND-0.5f)*1.5f, jz=(FRND-0.5f)*1.3f;
         float tx=x0+gx*S+stagger+jx, tz=zNear - gz*S + jz;
         float yaw=FRND*6.2831853f, sc=0.72f+FRND*0.66f;       // 0.72..1.38 Hoehenvarianz
+        // Frustum-Culling: Baeume ausserhalb der Sicht gar nicht erst einreihen.
+        V3 bc=v3(tx+sc*ctr.x, sc*ctr.y, tz+sc*ctr.z);
+        if (!sphere_in_frustum(vp, bc, sc*ext*1.1f)) continue;
         float dx=tx-eye.x, dz=tz-eye.z; float dist=sqrtf(dx*dx+dz*dz);
         int lod = dist<8.0f?0 : dist<16.0f?1 : 2;
         tr[nt].tx=tx;tr[nt].tz=tz;tr[nt].yaw=yaw;tr[nt].sc=sc;tr[nt].lod=lod; nt++;
@@ -717,8 +733,8 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     snprintf(path,sizeof(path),"assets/shots/forest_%s.png",sp);
     save_png(path,W,H);
     int dc=2 /*sky+ground*/ + 2 + 2 + 1;   // Rinde x2, Kronen x2, Impostoren x1 -> alles instanziert
-    printf("[forest] %-12s Baeume=%d  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (ALLE LODs baumuebergreifend instanziert; LOD0=%d Karten/Baum, LOD1=%d)\n",
-           sp,total,cL0,cL1,cIM,dc,n0,n1);
+    printf("[forest] %-12s Baeume=%d (sichtbar %d nach Frustum-Cull)  LOD0=%d LOD1=%d Impostor=%d  DrawCalls=%d  (instanziert + persistente VBOs; LOD0=%d Karten/Baum, LOD1=%d)\n",
+           sp,total,nt,cL0,cL1,cIM,dc,n0,n1);
     printf("  -> %s\n",path);
 
     glDeleteTextures(1,&imp); glDeleteTextures(1,&card);

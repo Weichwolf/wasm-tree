@@ -26,6 +26,10 @@ typedef struct {
     int u_bi_vp, u_bi_cam, u_bi_light, u_bi_col, u_bi_col2, u_bi_freq, u_bi_ridge, u_bi_style;
     int u_s_top, u_s_bot;
     unsigned dummy_vao;
+    // Persistente Instanz-Puffer fuer die Batch-Draws (kein Gen/Delete pro Frame).
+    unsigned bib_vao, bib_vbo; long bib_cap;   // Rinde-Batch
+    unsigned imb_vao, imb_vbo; long imb_cap;   // Impostor-Batch
+    unsigned shb_vao, shb_vbo; long shb_cap;   // Schatten-Batch
 } TreeRenderer;
 
 // GPU-Instanzen fuer Laub-Cards (ein geteilter Quad via gl_VertexID + per-Instanz-Daten).
