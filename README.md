@@ -26,7 +26,10 @@ Octahedral-Impostor.
 - `src/platform/` — Backends.
   - `native_shots.c` — Headless-Renderer (EGL surfaceless + Mesa/llvmpipe) für die
     Bewertungs-Screenshots (Bake der Atlanten/Impostoren, LOD-Wald).
-  - `wasm_app.c` — interaktiver WebGL2-Viewer (SDL3/Emscripten).
+  - `wasm_app.c` — interaktiver WebGL2-Viewer (SDL3/Emscripten): lädt eine Art aus
+    `species/*.json`, rendert Rinde + instanzierte Laub-Karten-Krone mit Wind;
+    Leertaste/N schaltet durch die Arten. Nutzt denselben Kern + `tr_bake_leaf_atlas`
+    wie das native Tool.
 - `species/*.json` — Artparameter (Wuchs, Blatt, Material/Rinde, Wind), datengetrieben.
 - `include/tree/tree.h` — öffentliche API (TreeMesh, TreeParams, normalize/free).
 - `docs/speedtree_reference.md` — SpeedTree-Funktions-/Architekturumfang als Messlatte.
