@@ -632,12 +632,19 @@ unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
         float cam[3]={0,0,1};
         unsigned rs = 1357u + (unsigned)(lp->kind*91 + lp->lobes*7);
         #define LRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
-        int NL=7; float spread=1.05f;
+        // Dichtes Blatt-BUESCHEL (SpeedTree Batched-Leaf): Aussenfaecher gibt die
+        // Silhouette, eine innere Fuellung die Dichte mit Alpha-Luecken. ALLE Stiele
+        // sitzen am Bueschel-Grund (unten Mitte) -> Karten-Basis (v=0) = Stiele am
+        // Zweig, Blattspitzen nach aussen. Mehr, kleinere Blaetter -> liest als
+        // Blattmasse, nicht als ein abstehendes Brett.
+        int OUTER=8, INNER=6, NL=OUTER+INNER; float spread=1.12f;
         for (int i=0;i<NL;++i){
-            float u=(NL>1)?((float)i/(NL-1)):0.5f;
-            float ang=-spread+2.0f*spread*u+(LRND-0.5f)*0.18f;
-            float sc=0.58f+0.16f*LRND;
-            float tx=(u-0.5f)*0.10f, ty=0.05f+0.06f*(1.0f-fabsf(2.0f*u-1.0f));
+            int outer = (i<OUTER);
+            float u = outer ? (float)i/(OUTER-1) : (float)(i-OUTER)/(INNER-1);
+            float ang = -spread + 2.0f*spread*u + (LRND-0.5f)*0.22f;
+            float sc  = outer ? (0.50f+0.13f*LRND) : (0.30f+0.10f*LRND);   // innen kleiner
+            float tx  = (u-0.5f)*(outer?0.12f:0.20f) + (LRND-0.5f)*0.04f;
+            float ty  = (outer?0.04f:0.10f) + (outer?0.06f:0.14f)*(1.0f-fabsf(2.0f*u-1.0f));
             float mdl[16]; leaf_m2d(mdl,tx,ty,ang,sc);
             float mvp[16]; m4_mul(mvp,vp,mdl);
             tr_draw_leaf(r,&lg,ntex,0.10f,mvp,mdl,cam,light);
