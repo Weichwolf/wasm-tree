@@ -647,15 +647,20 @@ unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
     glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
-    unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
-    for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
-    atlas_bleed(fl,CW,CH,10);
-    unsigned tex=tr_make_texture(fl,CW,CH);
+    atlas_bleed(px,CW,CH,10);
+    // WICHTIG: Textur aus dem UNGEFLIPPTEN Puffer (GL: v=0 = unten = Blattbasis/Stiel).
+    // Die Karte verankert v=0 am Zweig -> Stiel am Ast, Blattspitze nach aussen. Der
+    // Flip dient NUR der PNG-Ansicht (oben-unten), nicht der Karte.
+    unsigned tex=tr_make_texture(px,CW,CH);
     glBindFramebuffer(GL_FRAMEBUFFER,(GLuint)prevfbo);             // vorheriges FBO wiederherstellen
     glDeleteFramebuffers(1,&fbo); glDeleteTextures(1,&col); glDeleteRenderbuffers(1,&dep);
     glDeleteTextures(1,&ntex); tr_free_gpu(&lg); tree_mesh_free(&lm);
+    if (out_rgba){                                                 // PNG: oben-unten geflippt
+        unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
+        for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
+        *out_rgba=fl; if(out_w)*out_w=CW; if(out_h)*out_h=CH;
+    }
     free(px);
-    if (out_rgba){ *out_rgba=fl; if(out_w)*out_w=CW; if(out_h)*out_h=CH; } else free(fl);
     return tex;
 }
 
