@@ -432,7 +432,8 @@ static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char
         // nicht als ein verschmolzenes Riesenblatt. Ueberlappende Karten in der Krone
         // bilden die Dichte.
         int NL=7;
-        float spread=1.35f;                                    // halber Faecherwinkel (rad)
+        float spread=1.05f;                                    // halber Faecherwinkel (rad) - nicht zu flach,
+                                                               // damit Blaetter nach aussen (nicht zurueck) zeigen
         for (int i=0;i<NL;++i){
             float u = (NL>1)?((float)i/(NL-1)):0.5f;           // 0..1 ueber den Faecher
             float ang = -spread + 2.0f*spread*u + (LRND-0.5f)*0.18f;
@@ -510,6 +511,25 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
 }
 
 // Baum (Rinde) + Laub-Karten-Krone in einer Ansicht.
+// Nahaufnahme der Krone: enges Sichtfeld auf eine belaubte Stelle, damit der
+// Blattansatz/die Blattausrichtung am Zweig sichtbar wird (fuer die Begutachtung).
+static void draw_closeup(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
+                         const CardInstances* cards, unsigned card, float season,
+                         V3 ctr, float ext, const char* path, int W, int H){
+    V3 target = v3(ctr.x, ctr.y + ext*0.10f, ctr.z);
+    float az=0.7f, el=0.06f, dist=ext*0.95f;
+    V3 eye = v3add(target, v3(cosf(el)*sinf(az)*dist, sinf(el)*dist, cosf(el)*cosf(az)*dist));
+    float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+    m4_perspective(proj, 0.42f, (float)W/(float)H, 0.02f, dist*4.0f);
+    m4_lookat(view, eye, target, v3(0,1,0)); m4_mul(mvp,proj,view);
+    glViewport(0,0,W,H); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    float st[3]={0.45f,0.62f,0.85f}, sb[3]={0.82f,0.86f,0.84f}; tr_sky(r,st,sb);
+    float cam[3]={eye.x,eye.y,eye.z}; V3 ld=v3norm(v3(0.5f,0.8f,0.45f)); float light[3]={ld.x,ld.y,ld.z};
+    tr_draw(r,bark,bp,mvp,model,cam,light);
+    tr_draw_cards_inst(r,cards,card,season,0.0f,bp->leaf_color,mvp,model,cam,light);
+    glFinish(); save_png(path,W,H);
+}
+
 static void draw_tree_cards(TreeRenderer* r, const TreeGPU* bark, const TreeParams* bp,
                             const CardInstances* cards, unsigned card, float season,
                             V3 ctr, float ext, float az_deg, const char* path, int W, int H){
@@ -557,6 +577,7 @@ static void render_canopy(TreeRenderer* r, const char* only){
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy.png",base);     draw_tree_cards(r,&bg,&bp,&cg,card,summer_s,ctr,ext,25.0f,out,THUMB_W,THUMB_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_hd.png",base);  draw_tree_cards(r,&bg,&bp,&cg,card,summer_s,ctr,ext,25.0f,out,HD_W,HD_H);
         snprintf(out,sizeof(out),"assets/shots/sp_%s_canopy_autumn_hd.png",base); draw_tree_cards(r,&bg,&bp,&cg,card,autumn_s,ctr,ext,25.0f,out,HD_W,HD_H);
+        snprintf(out,sizeof(out),"assets/shots/sp_%s_closeup_hd.png",base); draw_closeup(r,&bg,&bp,&cg,card,summer_s,ctr,ext,out,HD_W,HD_H);
 
         // LOD2: Octahedral-Impostor backen + zum Vergleich im gleichen Frame rendern.
         int N=8, cell=256;                              // 2048er Atlas -> volle Deckung

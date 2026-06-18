@@ -501,12 +501,13 @@ void canopy_build_instances(const float* lp, int npts, float cw, float ch,
                 float roll=rng_f(&rng)*6.2831853f;
                 normal=v3add(v3scale(n2,cosf(roll)), v3scale(b2,sinf(roll)));
             } else {
-                // Laubblatt: Stiel am Zweig, Blatt chaotisch nach aussen. Bei droop
-                // (Trauerweide) haengen die Blaetter nach unten (negative y-Neigung).
-                float ybias = droop ? -0.55f : 0.15f;
-                V3 jit=v3(rng_pm(&rng)*0.8f, rng_pm(&rng)*0.4f+ybias, rng_pm(&rng)*0.8f);
-                up_axis=v3norm(v3add(v3scale(dir, droop?0.4f:1.0f), v3scale(jit,0.85f)));
-                if (droop) up_axis=v3norm(v3add(up_axis, v3(0,-0.6f,0)));   // klar nach unten
+                // Laub-Bueschel: Stiel sitzt am Zweig (i_pos), das Blatt waechst NACH
+                // AUSSEN. dir (radial auswaerts vom Trieb) bleibt dominant; das Wackeln
+                // liegt nur in der Ebene SENKRECHT zu dir -> kein Blatt zeigt nach innen
+                // oder verkehrt herum (Stiel immer zum Ast).
+                V3 perp=v3add(v3scale(N, rng_pm(&rng)*0.7f), v3scale(B, rng_pm(&rng)*0.7f));
+                up_axis=v3norm(v3add(dir, v3scale(perp, 0.5f)));
+                if (droop) up_axis=v3norm(v3add(v3scale(up_axis,0.45f), v3(0,-0.8f,0)));  // Weide haengt
                 V3 n2,b2; frame_from(up_axis, v3(0,1,0), &n2,&b2);
                 float roll=rng_f(&rng)*6.2831853f;
                 normal=v3add(v3scale(n2,cosf(roll)), v3scale(b2,sinf(roll)));
