@@ -34,6 +34,7 @@ target_link_options(index PRIVATE
     "-sMIN_WEBGL_VERSION=2"
     "-sMAX_WEBGL_VERSION=2"
     "-sALLOW_MEMORY_GROWTH=1"
+    "--preload-file=${CMAKE_SOURCE_DIR}/species@/species"
     "--shell-file=${CMAKE_SOURCE_DIR}/shell/shell.html")
 
 set_target_properties(index PROPERTIES SUFFIX ".html")
