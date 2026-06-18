@@ -12,7 +12,7 @@ void leaf_default(LeafParams* p){
     p->palmate_lobes=5; p->palmate_spread=78.0f; p->needle_width=0.03f; p->leaflets=0;
     p->needle_len=0.17f; p->needle_fwd=0.64f; p->droop=0;
     p->midrib=1.0f; p->vein_count=7; p->vein_angle=52.0f; p->vein_strength=0.5f;
-    p->card_w=0.055f; p->card_h=0.075f; p->cards_per_point=3; p->card_budget=4200;
+    p->card_w=0.075f; p->card_h=0.10f; p->cards_per_point=3; p->card_budget=2600;
 }
 
 static float profile_w(const LeafParams* p, float t);   // weiter unten definiert
