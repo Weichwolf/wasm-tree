@@ -79,6 +79,10 @@ int species_load(const char* path, MGParams* mp, LeafParams* lp, TreeParams* tp,
         lp->needle_len   =json_num(&d,"leaf_needle_len",lp->needle_len);
         lp->needle_fwd   =json_num(&d,"leaf_needle_fwd",lp->needle_fwd);
         lp->droop        =(int)json_num(&d,"leaf_droop",lp->droop);
+        lp->midrib       =json_num(&d,"leaf_midrib",lp->midrib);
+        lp->vein_count   =(int)json_num(&d,"leaf_vein_count",lp->vein_count);
+        lp->vein_angle   =json_num(&d,"leaf_vein_angle",lp->vein_angle);
+        lp->vein_strength=json_num(&d,"leaf_vein_strength",lp->vein_strength);
         lp->card_w       =json_num(&d,"leaf_card_w",lp->card_w);
         lp->card_h       =json_num(&d,"leaf_card_h",lp->card_h);
         lp->cards_per_point=(int)json_num(&d,"leaf_cards",lp->cards_per_point);

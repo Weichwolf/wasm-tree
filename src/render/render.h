@@ -37,6 +37,7 @@ typedef struct {
 typedef struct { unsigned vao, vbo; int count; } CardInstances;
 
 int  tr_init(TreeRenderer* r);                       // 0 = ok
+void tr_destroy(TreeRenderer* r);                    // gibt alle Renderer-Ressourcen frei
 void tr_upload(TreeGPU* g, const TreeMesh* m);
 void tr_free_gpu(TreeGPU* g);
 
@@ -66,6 +67,8 @@ void tr_set_wind(TreeRenderer* r, float amp, float freq);
 // Eigenes FBO, stellt das gebundene FBO wieder her. out_rgba optional (RGBA-Kopie).
 unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
                             unsigned char** out_rgba, int* out_w, int* out_h);
+// Blutet Farbe in transparente Pixel (gegen Cutout-Halos). Alpha bleibt.
+void tr_alpha_bleed(unsigned char* rgba, int W, int H, int passes);
 void tr_draw_shadows_batch(TreeRenderer* r, const float* inst, int count, const float* vp);
 void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
                              const float* inst, int count, const float* vp, const float cam[3]);

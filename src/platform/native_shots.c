@@ -96,28 +96,6 @@ static void save_png(const char* path, int w, int h) {
     printf("  -> %s\n", path);
 }
 
-// Farbe in transparente Pixel ausbluten (gegen schwarze Halos / Konfetti an den
-// Cutout-Kanten beim bilinearen Sampling). Alpha bleibt unveraendert.
-static void alpha_bleed(unsigned char* rgba, int W, int H, int passes){
-    unsigned char* col=(unsigned char*)malloc((size_t)W*H*3);
-    char* has=(char*)malloc((size_t)W*H);
-    for (int i=0;i<W*H;++i){ has[i]=rgba[i*4+3]>=64; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
-    for (int pass=0; pass<passes; ++pass){
-        for (int y=0;y<H;++y) for(int x=0;x<W;++x){
-            int idx=y*W+x; if(has[idx]) continue;
-            int rs=0,gs=0,bs=0,n=0;
-            for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
-                int xx=x+dx,yy=y+dy; if(xx<0||yy<0||xx>=W||yy>=H)continue;
-                int j=yy*W+xx; if(has[j]){ rs+=col[j*3];gs+=col[j*3+1];bs+=col[j*3+2];n++; }
-            }
-            if(n){ rgba[idx*4]=rs/n;rgba[idx*4+1]=gs/n;rgba[idx*4+2]=bs/n; }
-        }
-        for (int i=0;i<W*H;++i) if(!has[i] && (rgba[i*4]|rgba[i*4+1]|rgba[i*4+2])){
-            has[i]=2; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
-        for (int i=0;i<W*H;++i) if(has[i]==2) has[i]=1;
-    }
-    free(col); free(has);
-}
 
 // --- Mesh-Validierung: zaehlt Rand- und Nicht-Mannigfaltigkeits-Kanten. -------
 // Wasserdicht <=> jede Kante wird von genau 2 Dreiecken geteilt (0 Randkanten).
@@ -435,7 +413,7 @@ static unsigned bake_impostor(TreeRenderer* r, const TreeGPU* bark, const TreePa
     for (size_t i=0;i<(size_t)AS*AS;++i){
         int a=px[i*4+3]; a=(int)(a*2.4f); if(a>255)a=255; px[i*4+3]=(unsigned char)a;
     }
-    alpha_bleed(px,AS,AS,6);                                 // Halos/Konfetti vermeiden
+    tr_alpha_bleed(px,AS,AS,6);                                 // Halos/Konfetti vermeiden
     unsigned tex=tr_make_texture(px,AS,AS);                  // roh (GL-Orientierung) zum Sampeln
     unsigned char* fl=(unsigned char*)malloc((size_t)AS*AS*4);
     for(int y=0;y<AS;++y) memcpy(&fl[(size_t)y*AS*4],&px[(size_t)(AS-1-y)*AS*4],(size_t)AS*4);
@@ -556,7 +534,7 @@ static void append_cards(float* dst, int* dn, const float* src, int n,
                          float tx, float tz, float yaw, float sc){
     float c=cosf(yaw), s=sinf(yaw);
     for(int i=0;i<n;++i){
-        const float* in=&src[i*12]; float* o=&dst[(*dn)*12]; (*dn)++;
+        const float* in=&src[i*TREE_CARD_FLOATS]; float* o=&dst[(*dn)*TREE_CARD_FLOATS]; (*dn)++;
         float px=in[0],py=in[1],pz=in[2];
         o[0]=tx+sc*(c*px+s*pz); o[1]=sc*py; o[2]=tz+sc*(-s*px+c*pz);   // pos (R*sc*p+t)
         o[3]=c*in[3]+s*in[5]; o[4]=in[4]; o[5]=-s*in[3]+c*in[5];        // up-Richtung (R)
@@ -644,8 +622,8 @@ static void render_forest(TreeRenderer* r, const char* species, unsigned seed){
     float* bark0=malloc((size_t)(cL0?cL0:1)*5*sizeof(float));
     float* bark1=malloc((size_t)(cL1?cL1:1)*5*sizeof(float));
     float* impinst=malloc((size_t)(cIM?cIM:1)*5*sizeof(float));
-    float* big0=malloc((size_t)(cL0?cL0:1)*n0*12*sizeof(float));   // alle LOD0-Karten
-    float* big1=malloc((size_t)(cL1?cL1:1)*n1*12*sizeof(float));   // alle LOD1-Karten
+    float* big0=malloc((size_t)(cL0?cL0:1)*n0*TREE_CARD_FLOATS*sizeof(float));   // alle LOD0-Karten
+    float* big1=malloc((size_t)(cL1?cL1:1)*n1*TREE_CARD_FLOATS*sizeof(float));   // alle LOD1-Karten
     float* shadows=malloc((size_t)total*3*sizeof(float));    // Boden-Schatten je Baum
     int b0=0,b1c=0,im=0,dn0=0,dn1=0;
     for(int i=0;i<nt;++i){

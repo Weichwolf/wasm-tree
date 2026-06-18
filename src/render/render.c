@@ -519,8 +519,8 @@ CardInstances tr_upload_instances(const float* inst, int count){
     CardInstances ci; ci.count=count;
     glGenVertexArrays(1,&ci.vao); glBindVertexArray(ci.vao);
     glGenBuffers(1,&ci.vbo); glBindBuffer(GL_ARRAY_BUFFER,ci.vbo);
-    glBufferData(GL_ARRAY_BUFFER,(long)count*12*sizeof(float),inst,GL_STATIC_DRAW);
-    int st=12*sizeof(float);
+    glBufferData(GL_ARRAY_BUFFER,(long)(long)count*TREE_CARD_FLOATS*sizeof(float),inst,GL_STATIC_DRAW);
+    int st=TREE_CARD_FLOATS*sizeof(float);
     glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,st,(void*)0);            glEnableVertexAttribArray(0); glVertexAttribDivisor(0,1);
     glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,st,(void*)(3*4));        glEnableVertexAttribArray(1); glVertexAttribDivisor(1,1);
     glVertexAttribPointer(2,3,GL_FLOAT,GL_FALSE,st,(void*)(6*4));        glEnableVertexAttribArray(2); glVertexAttribDivisor(2,1);
@@ -570,7 +570,7 @@ unsigned tr_make_texture(const unsigned char* rgba, int w, int h) {
 
 // Farbe in transparente Pixel ausbluten (gegen schwarze Halos beim bilinearen
 // Sampling der Cutout-Kanten). Alpha bleibt.
-static void atlas_bleed(unsigned char* rgba, int W, int H, int passes){
+void tr_alpha_bleed(unsigned char* rgba, int W, int H, int passes){
     unsigned char* col=(unsigned char*)malloc((size_t)W*H*3);
     char* has=(char*)malloc((size_t)W*H);
     for (int i=0;i<W*H;++i){ has[i]=rgba[i*4+3]>=64; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
@@ -654,7 +654,7 @@ unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
     glFinish();
     unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
     glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
-    atlas_bleed(px,CW,CH,10);
+    tr_alpha_bleed(px,CW,CH,10);
     // WICHTIG: Textur aus dem UNGEFLIPPTEN Puffer (GL: v=0 = unten = Blattbasis/Stiel).
     // Die Karte verankert v=0 am Zweig -> Stiel am Ast, Blattspitze nach aussen. Der
     // Flip dient NUR der PNG-Ansicht (oben-unten), nicht der Karte.
@@ -722,6 +722,18 @@ void tr_free_gpu(TreeGPU* g) {
     if (g->leaf_vao) glDeleteVertexArrays(1,&g->leaf_vao);
     if (g->leaf_vbo) glDeleteBuffers(1,&g->leaf_vbo);
     if (g->leaf_ibo) glDeleteBuffers(1,&g->leaf_ibo);
+}
+
+// Gibt alle Renderer-Ressourcen frei (Shader-Programme, dummy_vao, persistente
+// Batch-VBOs). Fuer Hot-Reload / sauberes Beenden.
+void tr_destroy(TreeRenderer* r) {
+    unsigned progs[]={r->sky_prog,r->ground_prog,r->shadow_prog,r->bark_prog,r->bark_inst_prog,
+                      r->leaf_prog,r->card_inst_prog,r->impostor_prog,r->impostor_inst_prog};
+    for (unsigned i=0;i<sizeof(progs)/sizeof(progs[0]);++i) if(progs[i]) glDeleteProgram(progs[i]);
+    if (r->dummy_vao) glDeleteVertexArrays(1,&r->dummy_vao);
+    if (r->bib_vao) glDeleteVertexArrays(1,&r->bib_vao); if(r->bib_vbo) glDeleteBuffers(1,&r->bib_vbo);
+    if (r->imb_vao) glDeleteVertexArrays(1,&r->imb_vao); if(r->imb_vbo) glDeleteBuffers(1,&r->imb_vbo);
+    if (r->shb_vao) glDeleteVertexArrays(1,&r->shb_vao); if(r->shb_vbo) glDeleteBuffers(1,&r->shb_vbo);
 }
 
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]) {
