@@ -387,77 +387,14 @@ static void render_species(TreeRenderer* r, const char* only){
 
 // Backt eine Blatt-Atlaskarte: Blatt frontal-orthografisch -> RGBA (Albedo+Alpha),
 // als PNG (sp_<base>_card.png) gespeichert und als GL-Textur zurueckgegeben.
-// 2D-Modellmatrix (XY): Translation(tx,ty) * RotZ(a) * Scale(s).
-static void leaf_m2d(float* m, float tx, float ty, float a, float s){
-    float c=cosf(a)*s, sn=sinf(a)*s;
-    m[0]=c; m[1]=sn; m[2]=0; m[3]=0;
-    m[4]=-sn; m[5]=c; m[6]=0; m[7]=0;
-    m[8]=0; m[9]=0; m[10]=s; m[11]=0;
-    m[12]=tx; m[13]=ty; m[14]=0; m[15]=1;
-}
 
 static unsigned bake_leaf_card(TreeRenderer* r, const LeafParams* lp, const char* base){
-    TreeMesh lm; leaf_build(lp,&lm);
-    unsigned char* nbuf=(unsigned char*)malloc((size_t)NMAP*NMAP*4);
-    leaf_bake_normalmap(lp,nbuf,NMAP,NMAP);
-    unsigned ntex=tr_make_texture(nbuf,NMAP,NMAP); free(nbuf);
-    TreeGPU lg; memset(&lg,0,sizeof(lg)); tr_upload(&lg,&lm);
-    int CW=256, CH=384;
-    int needle = (lp->kind==LEAF_NEEDLE);                   // Nadeltrieb vs. Laub-Bueschel (Form)
-    glBindFramebuffer(GL_FRAMEBUFFER, g_resolve_fbo);       // Single-Sample (kein MSAA-Readback)
-    glViewport(0,0,CW,CH); glClearColor(0,0,0,0);
-    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    V3 ld=v3norm(v3(0.15f,0.4f,0.9f)); float light[3]={ld.x,ld.y,ld.z};
-    if (needle){
-        // Nadeltrieb: ein dicht benadelter Kurztrieb fuellt die Karte (bereits ein Cluster).
-        float h=lm.bb_max.y-lm.bb_min.y, mxx=fmaxf(fabsf(lm.bb_min.x),fabsf(lm.bb_max.x));
-        float cy=(lm.bb_min.y+lm.bb_max.y)*0.5f, hh=h*0.56f, hw=mxx*1.15f;
-        float asp=(float)CW/CH; if(hw/hh<asp) hw=hh*asp; else hh=hw/asp;
-        float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
-        m4_ortho(proj,-hw,hw,cy-hh,cy+hh,-2.0f,2.0f);
-        m4_lookat(view,v3(0,cy,1),v3(0,cy,0),v3(0,1,0)); m4_mul(mvp,proj,view);
-        float cam[3]={0,cy,1};
-        tr_draw_leaf(r,&lg,ntex,0.10f,mvp,model,cam,light);
-    } else {
-        // Laub: ein BUESCHEL kleiner Blaetter entlang eines kurzen Stiels (Batched Leaf,
-        // wie SpeedTree) -> Karte liest als dichte Blattmasse, nicht als Einzelblatt-Konfetti.
-        float proj[16],view[16],vp[16];
-        m4_ortho(proj,-0.62f,0.62f,-0.06f,1.16f,-2.0f,2.0f);   // festes Sprig-Frame (2:3)
-        m4_lookat(view,v3(0,0,1),v3(0,0,0),v3(0,1,0)); m4_mul(vp,proj,view);
-        float cam[3]={0,0,1};
-        unsigned rs = 1357u + (unsigned)(lp->kind*91 + lp->lobes*7);
-        #define LRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
-        // Lockerer Blatt-Faecher vom Bueschel-Grund (unten Mitte): wenige, klar
-        // getrennte Blaetter mit Himmel-Luecken dazwischen -> liest als Blatt-Cluster,
-        // nicht als ein verschmolzenes Riesenblatt. Ueberlappende Karten in der Krone
-        // bilden die Dichte.
-        int NL=7;
-        float spread=1.05f;                                    // halber Faecherwinkel (rad) - nicht zu flach,
-                                                               // damit Blaetter nach aussen (nicht zurueck) zeigen
-        for (int i=0;i<NL;++i){
-            float u = (NL>1)?((float)i/(NL-1)):0.5f;           // 0..1 ueber den Faecher
-            float ang = -spread + 2.0f*spread*u + (LRND-0.5f)*0.18f;
-            float sc = 0.58f + 0.16f*LRND;                     // lang -> Tips faechern auseinander
-            // Ansatz leicht gestaffelt am Grund, damit die Stiele nicht exakt zusammenfallen
-            float tx = (u-0.5f)*0.10f;
-            float ty = 0.05f + 0.06f*(1.0f-fabsf(2.0f*u-1.0f));
-            float mdl[16]; leaf_m2d(mdl, tx, ty, ang, sc);
-            float mvp[16]; m4_mul(mvp, vp, mdl);              // Position MUSS ueber mvp laufen
-            tr_draw_leaf(r,&lg,ntex,0.10f,mvp,mdl,cam,light);
-        }
-        #undef LRND
-    }
-    glFinish();
-    unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
-    glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
-    glBindFramebuffer(GL_FRAMEBUFFER, g_main_fbo);          // zurueck ins MSAA-Ziel
-    unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
-    for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
-    alpha_bleed(fl,CW,CH,10);                    // schwarze Halos vermeiden
-    char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_card.png",base);
-    png_write_rgba(path,fl,CW,CH);
-    unsigned tex=tr_make_texture(fl,CW,CH);
-    free(px);free(fl); glDeleteTextures(1,&ntex); tr_free_gpu(&lg); tree_mesh_free(&lm);
+    // Gemeinsamer Bake im Renderer (auch von der WASM-App genutzt); hier nur noch
+    // die RGBA-Kopie als PNG sichern.
+    unsigned char* rgba=NULL; int cw=0,ch=0;
+    unsigned tex=tr_bake_leaf_atlas(r,lp,&rgba,&cw,&ch);
+    if (rgba){ char path[300]; snprintf(path,sizeof(path),"assets/shots/sp_%s_card.png",base);
+               png_write_rgba(path,rgba,cw,ch); free(rgba); }
     return tex;
 }
 

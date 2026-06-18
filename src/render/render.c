@@ -1,7 +1,11 @@
 #include "render.h"
+#include "core/leaf_gen.h"
+#include "core/vmath.h"
 #include <GLES3/gl3.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <math.h>
 
 // ============================================================================
 //  Shader (GLSL ES 3.00 -> laeuft auf WebGL2 und nativem GLES3)
@@ -562,6 +566,97 @@ unsigned tr_make_texture(const unsigned char* rgba, int w, int h) {
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
     glGenerateMipmap(GL_TEXTURE_2D);
     return t;
+}
+
+// Farbe in transparente Pixel ausbluten (gegen schwarze Halos beim bilinearen
+// Sampling der Cutout-Kanten). Alpha bleibt.
+static void atlas_bleed(unsigned char* rgba, int W, int H, int passes){
+    unsigned char* col=(unsigned char*)malloc((size_t)W*H*3);
+    char* has=(char*)malloc((size_t)W*H);
+    for (int i=0;i<W*H;++i){ has[i]=rgba[i*4+3]>=64; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
+    for (int pass=0; pass<passes; ++pass){
+        for (int y=0;y<H;++y) for(int x=0;x<W;++x){ int idx=y*W+x; if(has[idx]) continue;
+            int rs=0,gs=0,bs=0,n=0;
+            for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){ int xx=x+dx,yy=y+dy; if(xx<0||yy<0||xx>=W||yy>=H)continue;
+                int j=yy*W+xx; if(has[j]){ rs+=col[j*3];gs+=col[j*3+1];bs+=col[j*3+2];n++; } }
+            if(n){ rgba[idx*4]=rs/n;rgba[idx*4+1]=gs/n;rgba[idx*4+2]=bs/n; } }
+        for (int i=0;i<W*H;++i) if(!has[i] && (rgba[i*4]|rgba[i*4+1]|rgba[i*4+2])){ has[i]=2; col[i*3]=rgba[i*4];col[i*3+1]=rgba[i*4+1];col[i*3+2]=rgba[i*4+2]; }
+        for (int i=0;i<W*H;++i) if(has[i]==2) has[i]=1;
+    }
+    free(col); free(has);
+}
+
+// 2D-Modellmatrix (XY): Translation(tx,ty) * RotZ(a) * Scale(s).
+static void leaf_m2d(float* m, float tx, float ty, float a, float s){
+    float c=cosf(a)*s, sn=sinf(a)*s;
+    m[0]=c; m[1]=sn; m[2]=0; m[3]=0;  m[4]=-sn; m[5]=c; m[6]=0; m[7]=0;
+    m[8]=0; m[9]=0; m[10]=s; m[11]=0; m[12]=tx; m[13]=ty; m[14]=0; m[15]=1;
+}
+
+// Backt die Leaf-Card-Atlastextur (Laub = Blatt-Bueschel/Faecher, Nadel =
+// Bottlebrush) in eine GL-Textur. Eigenes Single-Sample-FBO; stellt das zuvor
+// gebundene FBO wieder her. Von BEIDEN Backends genutzt (native + WASM).
+// out_rgba (optional): caller-besessene RGBA-Kopie (z.B. fuer PNG); *w=256,*h=384.
+unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
+                            unsigned char** out_rgba, int* out_w, int* out_h){
+    const int NMAP=512, CW=256, CH=384;
+    GLint prevfbo=0; glGetIntegerv(GL_FRAMEBUFFER_BINDING,&prevfbo);
+    TreeMesh lm; leaf_build(lp,&lm);
+    unsigned char* nbuf=(unsigned char*)malloc((size_t)NMAP*NMAP*4);
+    leaf_bake_normalmap(lp,nbuf,NMAP,NMAP);
+    unsigned ntex=tr_make_texture(nbuf,NMAP,NMAP); free(nbuf);
+    TreeGPU lg; memset(&lg,0,sizeof(lg)); tr_upload(&lg,&lm);
+    // eigenes Single-Sample-FBO
+    GLuint fbo,col,dep; glGenFramebuffers(1,&fbo); glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    glGenTextures(1,&col); glBindTexture(GL_TEXTURE_2D,col);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,CW,CH,0,GL_RGBA,GL_UNSIGNED_BYTE,0);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,col,0);
+    glGenRenderbuffers(1,&dep); glBindRenderbuffer(GL_RENDERBUFFER,dep);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,CW,CH);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,dep);
+    glViewport(0,0,CW,CH); glClearColor(0,0,0,0); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    V3 ld=v3norm(v3(0.15f,0.4f,0.9f)); float light[3]={ld.x,ld.y,ld.z};
+    if (lp->kind==LEAF_NEEDLE){
+        float h=lm.bb_max.y-lm.bb_min.y, mxx=fmaxf(fabsf(lm.bb_min.x),fabsf(lm.bb_max.x));
+        float cy=(lm.bb_min.y+lm.bb_max.y)*0.5f, hh=h*0.56f, hw=mxx*1.15f;
+        float asp=(float)CW/CH; if(hw/hh<asp) hw=hh*asp; else hh=hw/asp;
+        float proj[16],view[16],mvp[16],model[16]; m4_identity(model);
+        m4_ortho(proj,-hw,hw,cy-hh,cy+hh,-2.0f,2.0f);
+        m4_lookat(view,v3(0,cy,1),v3(0,cy,0),v3(0,1,0)); m4_mul(mvp,proj,view);
+        float cam[3]={0,cy,1}; tr_draw_leaf(r,&lg,ntex,0.10f,mvp,model,cam,light);
+    } else {
+        float proj[16],view[16],vp[16];
+        m4_ortho(proj,-0.62f,0.62f,-0.06f,1.16f,-2.0f,2.0f);
+        m4_lookat(view,v3(0,0,1),v3(0,0,0),v3(0,1,0)); m4_mul(vp,proj,view);
+        float cam[3]={0,0,1};
+        unsigned rs = 1357u + (unsigned)(lp->kind*91 + lp->lobes*7);
+        #define LRND ((rs=rs*1664525u+1013904223u), (float)((rs>>8)&0xFFFFFF)/(float)0x1000000)
+        int NL=7; float spread=1.05f;
+        for (int i=0;i<NL;++i){
+            float u=(NL>1)?((float)i/(NL-1)):0.5f;
+            float ang=-spread+2.0f*spread*u+(LRND-0.5f)*0.18f;
+            float sc=0.58f+0.16f*LRND;
+            float tx=(u-0.5f)*0.10f, ty=0.05f+0.06f*(1.0f-fabsf(2.0f*u-1.0f));
+            float mdl[16]; leaf_m2d(mdl,tx,ty,ang,sc);
+            float mvp[16]; m4_mul(mvp,vp,mdl);
+            tr_draw_leaf(r,&lg,ntex,0.10f,mvp,mdl,cam,light);
+        }
+        #undef LRND
+    }
+    glFinish();
+    unsigned char* px=(unsigned char*)malloc((size_t)CW*CH*4);
+    glReadPixels(0,0,CW,CH,GL_RGBA,GL_UNSIGNED_BYTE,px);
+    unsigned char* fl=(unsigned char*)malloc((size_t)CW*CH*4);
+    for(int y=0;y<CH;++y) memcpy(&fl[(size_t)y*CW*4],&px[(size_t)(CH-1-y)*CW*4],(size_t)CW*4);
+    atlas_bleed(fl,CW,CH,10);
+    unsigned tex=tr_make_texture(fl,CW,CH);
+    glBindFramebuffer(GL_FRAMEBUFFER,(GLuint)prevfbo);             // vorheriges FBO wiederherstellen
+    glDeleteFramebuffers(1,&fbo); glDeleteTextures(1,&col); glDeleteRenderbuffers(1,&dep);
+    glDeleteTextures(1,&ntex); tr_free_gpu(&lg); tree_mesh_free(&lm);
+    free(px);
+    if (out_rgba){ *out_rgba=fl; if(out_w)*out_w=CW; if(out_h)*out_h=CH; } else free(fl);
+    return tex;
 }
 
 void tr_draw_leaf(TreeRenderer* r, const TreeGPU* g, unsigned nmap, float season,

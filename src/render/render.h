@@ -3,6 +3,7 @@
 #ifndef TREE_RENDER_H
 #define TREE_RENDER_H
 #include "tree/tree.h"
+#include "core/leaf_gen.h"
 
 typedef struct {
     unsigned bark_vao, bark_vbo, bark_ibo; int bark_icount;
@@ -61,6 +62,10 @@ void tr_draw_impostor(TreeRenderer* r, unsigned atlas, int N, const float center
 void tr_sky(TreeRenderer* r, const float top[3], const float bot[3]);
 void tr_ground(TreeRenderer* r, const float* mvp, const float cam[3], const float sky[3]);
 void tr_set_wind(TreeRenderer* r, float amp, float freq);
+// Backt die Leaf-Card-Atlastextur (Laub=Bueschel, Nadel=Bottlebrush) -> GL-Textur.
+// Eigenes FBO, stellt das gebundene FBO wieder her. out_rgba optional (RGBA-Kopie).
+unsigned tr_bake_leaf_atlas(TreeRenderer* r, const LeafParams* lp,
+                            unsigned char** out_rgba, int* out_w, int* out_h);
 void tr_draw_shadows_batch(TreeRenderer* r, const float* inst, int count, const float* vp);
 void tr_draw_impostors_batch(TreeRenderer* r, unsigned atlas, int N,
                              const float* inst, int count, const float* vp, const float cam[3]);
