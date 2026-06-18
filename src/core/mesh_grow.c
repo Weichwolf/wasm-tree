@@ -60,7 +60,7 @@ void mg_default(MGParams* p){
     p->branch_angle=55.0f; p->branch_angle_var=12.0f;
     p->order_len=0.62f; p->order_radius=0.52f; p->wander=7.0f;
     p->leader_bias=0.18f; p->branch_up_bias=0.12f; p->conical=0.0f;
-    p->whorl_count=0; p->whorl_spacing=4; p->foliage_factor=5.5f; p->foliage_on_leader=0; p->crown_base=0.0f;
+    p->whorl_count=0; p->whorl_spacing=4; p->foliage_factor=5.5f; p->foliage_on_leader=0; p->crown_base=0.0f; p->shade_prune=0.0f;
 }
 
 // Rotation-Minimizing-Frame per Doppelreflexion (Wang et al. 2008): transportiert
@@ -191,6 +191,16 @@ static void spawn_lateral(GMesh* m, Tip* t, const MGParams* p, Rng* rng, Queue* 
     V3 bdir=v3norm(v3add(v3scale(t->dir,cosf(a)), v3scale(fn,sinf(a))));
     float br=t->radius*p->order_radius;
     if (br<=p->min_radius) return;
+    // Shade-Pruning: nach innen (zum Stamm) wachsende Aeste ab Ordnung 2 sind
+    // verschattet -> mit Wahrscheinlichkeit shade_prune weglassen (geschlossene
+    // Aussenhuelle, weniger sichtbares Innenskelett).
+    if (p->shade_prune>0.0f && t->order>=2){
+        float rl=sqrtf(t->pos.x*t->pos.x+t->pos.z*t->pos.z);
+        if (rl>1e-4f){
+            float dout=(bdir.x*t->pos.x+bdir.z*t->pos.z)/rl;   // >0 auswaerts, <0 einwaerts
+            if (dout < -0.05f && rng_f(rng) < p->shade_prune) return;
+        }
+    }
     Tip b=branch_from_face(m,fi,bdir,br,p->step_len);
     b.order=t->order+1;
     float clen=p->order_len;

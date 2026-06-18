@@ -3,7 +3,7 @@
   "name": "buche", "botanical": "Fagus sylvatica", "common": "Rotbuche / European beech",
   "habit": "hoher gerader Stamm, hochangesetzte dichte rundliche Krone, aufstrebende dann ausladende Aeste",
   "height_m": 30, "spread_m": 18,
-  "seed": 11, "trunk_sides": 11, "base_radius": 0.08, "step_len": 0.16,
+  "seed": 11, "shade_prune": 0.6, "trunk_sides": 11, "base_radius": 0.08, "step_len": 0.16,
   "trunk_steps": 26, "bare_steps": 9, "taper": 0.955, "min_radius": 0.005, "twig_radius": 0.012,
   "branch_chance": 0.85, "max_order": 4, "terminal_fork": 1,
   "branch_angle": 45, "branch_angle_var": 16, "order_len": 0.66, "order_radius": 0.52,

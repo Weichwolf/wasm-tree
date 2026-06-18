@@ -6,7 +6,7 @@
   "habit": "kurzer dicker Stamm, breite rundliche ausladende Krone, schwere knorrige Aeste, weite Winkel, schwacher Leittrieb",
   "height_m": 25, "spread_m": 22,
 
-  "seed": 2,
+  "seed": 2, "shade_prune": 0.6,
   "trunk_sides": 12,
   "base_radius": 0.155,
   "step_len": 0.16,

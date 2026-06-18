@@ -38,6 +38,8 @@ typedef struct {
                              //     (Nadelbaeume: benadelter Wipfel statt nackter Spiess)
     float crown_base;        // 0..1: Stammanteil von unten ohne belaubte Aeste
                              //     (Kronenbasis; Kiefer hoch -> Krone nur oben)
+    float shade_prune;       // 0..1: Wahrscheinlichkeit, nach innen wachsende
+                             //     (verschattete) Aeste >=Ordnung 2 zu entfernen
 } MGParams;
 
 void mg_default(MGParams* p);
